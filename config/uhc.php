@@ -51,6 +51,6 @@ return [
 
         'site.contact_phone' => '+91 120 000 0000',
         'site.contact_email' => 'care@uhc.example.com',
-        'site.address' => 'UHC Medical Centre, Sector 62, Noida, Uttar Pradesh 201309',
+        'site.address' => 'CIPL Office, Sector 18, Noida, Uttar Pradesh 201301',
     ],
 ];
