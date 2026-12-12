@@ -19,21 +19,21 @@ class SaveSpecialization
                 $s->fill($data);
                 $s->slug = Str::slug($data['name']) ?: 'specialization-'.substr(hash('sha256', $data['name']), 0, 10);
                 $s->save();
-                if (!$s->active) {
-                    $affected=$s->doctors()->whereNotNull('published_at')
-                        ->whereDoesntHave('specializations',fn($q)=>$q->where('active',true))
+                if (! $s->active) {
+                    $affected = $s->doctors()->whereNotNull('published_at')
+                        ->whereDoesntHave('specializations', fn ($q) => $q->where('active', true))
                         ->orderBy('doctor_profiles.id')->lockForUpdate()->get();
                     foreach ($affected as $doctor) {
-                        $doctor->published_at=null;
+                        $doctor->published_at = null;
                         $doctor->version++;
                         $doctor->save();
-                        Audit::record('doctor.unpublish',$doctor,['published'=>true],['published'=>false],'Last active specialization disabled.');
+                        Audit::record('doctor.unpublish', $doctor, ['published' => true], ['published' => false], 'Last active specialization disabled.');
                     }
                 }
                 Audit::record('specialization.saved', $s, after: $data);
 
                 return $s;
-            },3);
+            }, 3);
         } catch (UniqueConstraintViolationException) {
             throw new ApiException(409, 'DUPLICATE_SPECIALIZATION', 'Specialization already exists.');
         }

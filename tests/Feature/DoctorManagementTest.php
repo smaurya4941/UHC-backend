@@ -52,7 +52,7 @@ class DoctorManagementTest extends TestCase
         $d = $this->seeded();
         $this->putJson('/api/v1/admin/specializations/'.$d->specializations()->first()->id, ['name' => 'In use', 'active' => false])->assertOk();
         $this->assertNull($d->fresh()->published_at);
-        $this->assertSame(1,$d->specializations()->count());
+        $this->assertSame(1, $d->specializations()->count());
         config(['uhc.mfa.enforce' => false]);
         $this->sign($d->user);
         $this->putJson('/api/v1/auth/email', ['email' => 'changed@uhc.example.com', 'current_password' => 'incorrect'])->assertFieldErrors('current_password');
