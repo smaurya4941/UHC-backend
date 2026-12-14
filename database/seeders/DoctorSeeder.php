@@ -28,15 +28,16 @@ class DoctorSeeder extends Seeder
         foreach (['English', 'Hindi'] as $name) {
             $languages[] = Language::firstOrCreate(['slug' => Str::slug($name)], ['name' => $name])->id;
         }
-        $room = ConsultationRoom::firstOrCreate(['slug' => 'demo-c204'], ['name' => 'Demo Room C-204, UHC, Floor 2']);
         // Online fee in paise per demo doctor; the in-clinic fee is ₹100 more.
         $onlineFees = [40000, 60000, 50000, 70000, 55000, 45000, 65000, 50000, 60000, 75000];
         foreach (['Asha Vale', 'Mira Cedar', 'Aman Lake', 'Ira Fern', 'Kiran Grove', 'Tara Reed', 'Neel Ash', 'Riya Elm', 'Dev Finch', 'Sara Pine'] as $i => $name) {
-            DB::transaction(function () use ($name, $i, $specs, $languages, $room, $onlineFees) {
+            DB::transaction(function () use ($name, $i, $specs, $languages, $onlineFees) {
                 $slug = Str::slug($name);
                 if (DoctorProfile::where('slug', $slug)->exists()) {
                     return;
                 }
+                // Each doctor has a dedicated room (G-06); in-clinic bookings also never overlap within a room.
+                $room = ConsultationRoom::firstOrCreate(['slug' => 'demo-c20'.$i], ['name' => 'Demo Room C-20'.$i.', UHC, Floor 2']);
                 $u = User::factory()->withRole(Role::Doctor)->create(['name' => $name, 'email' => $slug.'@uhc.example.com']);
                 $state = ['verified', 'verified', 'verified', 'verified', 'verified', 'draft', 'rejected', 'revoked', 'pending_review', 'verified'][$i];
                 $key = 'demo/doctors/'.$slug.'.jpg';

@@ -6,6 +6,7 @@ use App\Exceptions\ApiException;
 use App\Models\DoctorProfile;
 use App\Models\User;
 use App\Policies\DoctorProfilePolicy;
+use App\Services\Appointments\ScheduleCommitments;
 use App\Support\Audit;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -14,7 +15,7 @@ use Illuminate\Support\Str;
 
 class ChangeDoctor
 {
-    public function __construct(private DoctorProfilePolicy $policy) {}
+    public function __construct(private DoctorProfilePolicy $policy, private ScheduleCommitments $commitments) {}
 
     public function run(User $actor, DoctorProfile $doctor, string $action, array $input): DoctorProfile
     {
@@ -120,6 +121,10 @@ class ChangeDoctor
                     case 'location': $d->consultation_room_id = $input['consultation_room_id'];
                         break;
                     case 'schedule': $this->schedule($d, $input);
+                        // Never silently strand a booking (FR-SCH-009): reject and list what would break.
+                        if ($conflicts = $this->commitments->conflicts($d)) {
+                            throw new ApiException(409, 'SCHEDULE_CONFLICT', 'This change would remove time already booked. Resolve these appointments first.', details: ['conflicts' => $conflicts]);
+                        }
                         break;
                 }
                 if ($d->published_at && $this->policy->publicationBlock($d)) {

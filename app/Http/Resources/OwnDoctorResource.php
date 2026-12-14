@@ -3,6 +3,7 @@
 namespace App\Http\Resources;
 
 use App\Policies\DoctorProfilePolicy;
+use App\Services\Appointments\ScheduleCommitments;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Facades\DB;
 
@@ -36,6 +37,6 @@ class OwnDoctorResource extends JsonResource
             'documents' => $this->documents->map(fn ($doc) => ['id' => (string) $doc->id, 'kind' => $doc->kind, 'scan_status' => $doc->scan_status, 'uploaded_at' => $doc->created_at, 'allowed_actions' => in_array('download', $allowed) ? ['download'] : []]),
             'weekly' => $this->weekly()->orderBy('weekday')->orderBy('starts_at')->get(['weekday', 'starts_at', 'ends_at', 'allows_online', 'allows_in_clinic']),
             'exceptions' => $this->exceptions->map(fn ($e) => ['date' => $e->local_date, 'reason' => $e->reason, 'intervals' => DB::table('exception_intervals')->where('exception_id', $e->id)->orderBy('starts_at')->get(['starts_at', 'ends_at', 'allows_online', 'allows_in_clinic'])]),
-            'review_list' => [], 'allowed_actions' => $allowed, 'blocked_reason' => (object) $blocked];
+            'review_list' => app(ScheduleCommitments::class)->reviewList($this->resource), 'allowed_actions' => $allowed, 'blocked_reason' => (object) $blocked];
     }
 }

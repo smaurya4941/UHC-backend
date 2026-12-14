@@ -20,6 +20,16 @@ class SiteController extends Controller
                 'contact_email' => Settings::get('site.contact_email'),
                 'address' => Settings::get('site.address'),
                 'timezone' => config('uhc.business_timezone'),
+                // Version of the contact-consent text the public rental enquiry form must send back.
+                'rental' => ['consent_version' => Settings::get('legal.rental_contact_consent_version')],
+                // Policies the booking screens quote to patients; never hardcoded in the UI.
+                'booking' => [
+                    'terms_version' => Settings::get('legal.booking_terms_version'),
+                    'cancel_cutoff_hours' => Settings::get('booking.cancel_cutoff_hours'),
+                    'pending_expiry_minutes' => Settings::get('booking.pending_expiry_minutes'),
+                    'advance_days' => Settings::get('booking.advance_days'),
+                    'max_reschedules' => Settings::get('booking.max_reschedules'),
+                ],
             ],
         ]);
     }

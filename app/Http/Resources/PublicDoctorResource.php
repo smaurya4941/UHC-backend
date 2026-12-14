@@ -13,6 +13,6 @@ class PublicDoctorResource extends JsonResource
             'specializations' => $this->specializations->where('active', true)->pluck('name')->values(), 'languages' => $this->languages->pluck('name'),
             'services' => $this->services->where('enabled', true)->values()->map(fn ($s) => ['mode' => $s->mode, 'fee_minor' => (int) $s->fee_minor, 'duration_minutes' => (int) $s->duration_minutes]),
             'location' => $this->services->where('enabled', true)->contains('mode', 'in_clinic') ? $this->room?->name : null,
-            'allowed_actions' => ['view_slots'], 'blocked_reason' => ['book' => 'BOOKING_PENDING']];
+            'allowed_actions' => ['view_slots', 'book'], 'blocked_reason' => (object) []];
     }
 }

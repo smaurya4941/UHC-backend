@@ -77,6 +77,15 @@ class DoctorController
         });
     }
 
+    /** GET /doctors/{slug}/availability?mode=: free-slot count per date for the date strip. */
+    public function availability(Request $r, string $slug, GenerateSlots $service)
+    {
+        $data = $r->validate(['mode' => 'required|in:online,in_clinic']);
+        $d = DoctorProfile::visible()->where('slug', $slug)->firstOrFail();
+
+        return response()->json(['data' => $service->summary($d, $data['mode'])])->header('Cache-Control', 'no-store');
+    }
+
     public function own(Request $r)
     {
         return new OwnDoctorResource(DoctorProfile::where('user_id', $r->user()->id)->firstOrFail());

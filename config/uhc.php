@@ -32,11 +32,15 @@ return [
         'recovery_codes' => 8,
     ],
 
+    // How long a successful Idempotency-Key result is replayed (r1.0 §11, provisional).
+    'idempotency_ttl_hours' => 168,
+
     'settings' => [
         // Versions of the legal texts a user accepts; stored with each consent row.
         'legal.terms_version' => 'draft-2026-12',
         'legal.privacy_version' => 'draft-2026-12',
         'legal.adult_declaration_version' => 'v1',
+        'legal.booking_terms_version' => 'v1',
 
         'booking.pending_expiry_minutes' => 120,
         'booking.min_lead_minutes' => 60,
@@ -46,8 +50,27 @@ return [
         'booking.cancel_cutoff_hours' => 2,
         'booking.max_reschedules' => 2,
         'booking.join_window_minutes' => 15,
+        // A no-show may be recorded only this long after the start (D02-06).
+        'booking.no_show_grace_minutes' => 15,
+
+        // Phase 8 (G-08): meeting links, prescriptions.
+        // The patient may open the link until this long after the end (a doctor may extend it, up to the maximum below).
+        'booking.join_close_after_end_minutes' => 60,
+        'booking.link_missing_alert_minutes' => 30,
+        'meeting.max_extension_minutes' => 60,
+        // Host names (and their subdomains) a meeting link may point to. Admin-editable (OQ-11).
+        'meeting.allowed_hosts' => ['meet.google.com', 'zoom.us', 'teams.microsoft.com', 'teams.live.com'],
+        'prescription.max_upload_kb' => 5120,
 
         'rental.enquiry_rate_per_hour' => 5,
+        // A reservation is a short hold while the offline agreement is prepared (D02-12).
+        'rental.reservation_hold_hours' => 48,
+        // Shortest tenancy an allocation may record (FR-ALL-015).
+        'rental.min_term_months' => 1,
+        // Days before a tenancy ends on which staff are reminded.
+        'rental.expiry_reminder_days' => [30, 7],
+        // Version of the contact-consent text shown on the public rental form.
+        'legal.rental_contact_consent_version' => 'v1',
 
         'site.contact_phone' => '+91 120 000 0000',
         'site.contact_email' => 'care@uhc.example.com',
