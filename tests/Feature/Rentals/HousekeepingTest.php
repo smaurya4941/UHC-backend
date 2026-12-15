@@ -107,6 +107,11 @@ class HousekeepingTest extends TestCase
                 }
             }
         }
+        // The demo doctors' consultation rooms carry no rental commitment, or their in-clinic slots would vanish.
+        foreach (Clinic::whereNotNull('consultation_room_id')->get() as $clinic) {
+            $busy = $conflicts->roomBusyRanges($clinic->consultation_room_id, now()->startOfDay(), now()->addDays(120));
+            $this->assertCount(0, $busy, "clinic {$clinic->room_number} blocks a demo doctor's room");
+        }
         $this->getJson('/api/v1/clinics')->assertOk()->assertJsonStructure(['data' => [['slug', 'availability']], 'meta' => ['total']]);
         $this->assertSame(20, DB::table('clinics')->count());
         // Re-running changes nothing.

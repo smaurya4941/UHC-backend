@@ -58,6 +58,17 @@ class OperationsTest extends TestCase
         $this->postJson('/api/v1/patients', $new)->assertForbidden();
     }
 
+    public function test_online_visits_have_no_check_in(): void
+    {
+        $ref = $this->confirmed($this->patient(), $this->doctor);
+        $this->at('2026-12-14 09:30');
+        $this->sign($this->receptionist());
+        $this->act($ref, 'check-in')->assertErrorCode('NOT_IN_CLINIC', 409);
+        $this->sign($this->doctor->user);
+        $actions = $this->getJson('/api/v1/appointments/'.$ref)->assertOk()->json('data.allowed_actions');
+        $this->assertNotContains('check_in', $actions);
+    }
+
     public function test_in_clinic_consultation_needs_check_in_and_only_the_doctor_runs_it(): void
     {
         $ref = $this->confirmed($this->patient(), $this->doctor, mode: 'in_clinic');

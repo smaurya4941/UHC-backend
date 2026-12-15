@@ -49,6 +49,7 @@ class AppointmentController
             'to' => 'nullable|date_format:Y-m-d|after_or_equal:from',
             'mode' => 'nullable|in:online,in_clinic',
             'doctor_id' => 'nullable|integer|min:1',
+            'patient_id' => 'nullable|integer|min:1',
             'q' => 'nullable|string|max:100',
             'page' => 'integer|min:1',
             'per_page' => 'integer|between:1,100',
@@ -76,7 +77,8 @@ class AppointmentController
         if ($r->query('scope')) {
             $q->where('ends_at', $past ? '<=' : '>', $now);
         }
-        foreach (['mode', 'doctor_id'] as $field) {
+        // patient_id narrows an audience-scoped list (a doctor sees only their own visits with that patient).
+        foreach (['mode', 'doctor_id', 'patient_id'] as $field) {
             if ($value = $r->query($field)) {
                 $q->where($field, $value);
             }

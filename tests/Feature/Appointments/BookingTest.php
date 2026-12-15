@@ -24,6 +24,22 @@ class BookingTest extends TestCase
         $this->doctor = $this->seedDoctors();
     }
 
+    public function test_patient_id_filter_never_shows_another_doctors_visits(): void
+    {
+        $patient = $this->patient();
+        $mine = $this->booked($patient, $this->doctor, self::MON_10);
+        $other = DoctorProfile::where('slug', 'mira-cedar')->firstOrFail();
+        $this->booked($patient, $other, self::MON_11);
+        $patientId = $this->getJson('/api/v1/appointments/'.$mine)->assertOk()->json('data.patient.id');
+
+        $this->sign($this->doctor->user);
+        $this->getJson('/api/v1/appointments?as=doctor&patient_id='.$patientId)->assertOk()
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.reference', $mine);
+        $this->getJson('/api/v1/appointments?as=doctor&patient_id=999999')->assertOk()->assertJsonPath('meta.total', 0);
+        $this->getJson('/api/v1/appointments?as=doctor&patient_id=abc')->assertFieldErrors('patient_id');
+    }
+
     public function test_patient_books_a_pending_appointment_with_snapshots_consent_and_history(): void
     {
         $patient = $this->sign($this->patient());

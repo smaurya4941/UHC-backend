@@ -147,6 +147,7 @@ Route::middleware(['auth:sanctum', 'active', 'mfa', 'cache.headers:private;no_st
     // Prescriptions: clinical, patient + assigned doctor only.
     Route::get('/appointments/{reference}/prescriptions', [PrescriptionController::class, 'index']);
     Route::post('/appointments/{reference}/prescriptions', [PrescriptionController::class, 'store'])->middleware('throttle:20,1');
+    Route::get('/prescriptions', [PrescriptionController::class, 'mine'])->middleware('can:appointments.view_own');
     Route::get('/prescriptions/{id}/download', [PrescriptionController::class, 'download'])->whereNumber('id')->middleware('throttle:60,1');
     // Manual payments (Idempotency-Key required on every POST).
     Route::get('/appointments/{reference}/payments', [PaymentController::class, 'index']);

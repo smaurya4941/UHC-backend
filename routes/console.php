@@ -1,5 +1,6 @@
 <?php
 
+use App\Console\Commands\UhcCronCommand;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
@@ -8,17 +9,24 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-// Phase 7: time-based cleanup. Correctness does not depend on it (expiry is also checked on every read and write),
-// but stored statuses, history and notifications do. On the server, cron must run `php artisan schedule:run` every minute.
-Schedule::command('uhc:expire-bookings')->everyMinute()->withoutOverlapping(5);
-
-// Phase 9: rental housekeeping. Like bookings, correctness is time-based on every read and write; these keep stored
-// statuses and reminders tidy.
-Schedule::command('uhc:expire-clinic-reservations')->everyMinute()->withoutOverlapping(5);
-Schedule::command('uhc:reconcile-clinic-allocations')->everyMinute()->withoutOverlapping(5);
-Schedule::command('uhc:notify-rental-expiries')->dailyAt('03:30')->withoutOverlapping(30);
-
-// Phase 8: notification delivery. Intents are written with each change; this turns them into notifications and queued emails.
-// Plesk has proc_open disabled, so the queue worker (`queue:work --stop-when-empty`) also needs its own every-minute cron.
-Schedule::command('uhc:dispatch-notifications')->everyMinute()->withoutOverlapping(5);
-Schedule::command('uhc:alert-missing-meeting-links')->everyMinute()->withoutOverlapping(5);
+/*
+| Time-based jobs. The list lives in UhcCronCommand so both ways of running them stay identical:
+|  - Hosts that allow child processes (local, normal VPS): cron runs `php artisan schedule:run` every minute,
+|    plus a queue worker (`php artisan queue:work`).
+|  - Plesk (proc_open disabled, so schedule:run cannot start commands): cron runs `php artisan uhc:cron`
+|    every minute, which runs the same jobs and drains the queue in-process. See docs/reference/deployment-cron.md.
+|
+| Phase 7  uhc:expire-bookings              pending bookings / reschedule requests → expired; prune idempotency keys
+| Phase 9  uhc:expire-clinic-reservations   lapsed clinic holds
+| Phase 9  uhc:reconcile-clinic-allocations tenancy start/end statuses
+| Phase 8  uhc:dispatch-notifications       notification intents → in-app notifications + queued emails
+| Phase 8  uhc:alert-missing-meeting-links  online visit starting soon without a video link
+| Phase 9  uhc:notify-rental-expiries       daily tenancy-expiry reminders
+| Correctness never depends on these: expiry is also checked on every read and write.
+*/
+foreach (UhcCronCommand::EVERY_MINUTE as $command) {
+    Schedule::command($command)->everyMinute()->withoutOverlapping(5);
+}
+foreach (UhcCronCommand::DAILY as $command => $at) {
+    Schedule::command($command)->dailyAt($at)->withoutOverlapping(30);
+}

@@ -48,6 +48,28 @@ class PrescriptionTest extends TestCase
         $this->upload($ref)->assertErrorCode('FORBIDDEN', 403);
     }
 
+    public function test_a_patient_lists_only_their_own_prescriptions_grouped_by_appointment(): void
+    {
+        $ref = $this->confirmed($patient = $this->patient(), $this->doctor);
+        $this->startConsultation($ref);
+        $this->upload($ref, $this->pdf('first'))->assertCreated();
+        $this->upload($ref, $this->pdf('second'), ['correction_reason' => 'Dose corrected'])->assertCreated();
+
+        $this->sign($patient);
+        $this->getJson('/api/v1/prescriptions')->assertOk()
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.appointment.reference', $ref)
+            ->assertJsonPath('data.0.versions.0.version', 2)
+            ->assertJsonPath('data.0.versions.0.superseded', false)
+            ->assertJsonPath('data.0.versions.1.superseded', true)
+            ->assertJsonMissingPath('data.0.versions.0.storage_key');
+
+        $this->sign($this->patient());
+        $this->getJson('/api/v1/prescriptions')->assertOk()->assertJsonPath('meta.total', 0);
+        $this->sign($this->receptionist());
+        $this->getJson('/api/v1/prescriptions')->assertErrorCode('FORBIDDEN', 403);
+    }
+
     public function test_only_pdf_jpeg_and_png_up_to_the_size_cap_are_accepted(): void
     {
         $ref = $this->confirmed($this->patient(), $this->doctor);

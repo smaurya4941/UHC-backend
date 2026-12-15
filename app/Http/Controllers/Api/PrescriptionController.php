@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Exceptions\ApiException;
 use App\Http\Requests\Consultation\UploadPrescriptionRequest;
 use App\Models\Appointment;
+use App\Models\PatientProfile;
 use App\Models\Prescription;
 use App\Services\Appointments\AppointmentLookup;
 use App\Services\Consultation\ManagePrescriptions;
@@ -25,6 +26,32 @@ class PrescriptionController
 
         return response()->json(['data' => $a->prescriptions->map(fn (Prescription $p) => $this->shape($p))->reverse()->values()])
             ->header('Cache-Control', 'no-store, private');
+    }
+
+    /**
+     * GET /prescriptions (UI-PAT-006): the signed-in patient's prescriptions on every appointment of theirs,
+     * grouped by appointment, newest appointment first. Metadata only; files go through the audited download.
+     */
+    public function mine(Request $r): JsonResponse
+    {
+        $r->validate(['page' => 'integer|min:1', 'per_page' => 'integer|between:1,50']);
+        $patientId = PatientProfile::where('user_id', $r->user()->id)->value('id') ?? 0;
+        $page = Appointment::with(['doctor', 'prescriptions.uploader'])
+            ->where('patient_id', $patientId)
+            ->whereHas('prescriptions')
+            ->orderByDesc('starts_at')->orderByDesc('id')
+            ->paginate($r->integer('per_page', 20));
+
+        return response()->json([
+            'data' => collect($page->items())->map(fn (Appointment $a) => [
+                'appointment' => [
+                    'reference' => $a->reference, 'starts_at' => $a->starts_at->toIso8601String(), 'mode' => $a->mode,
+                    'doctor' => ['slug' => $a->doctor->slug, 'name' => $a->doctor->legal_name],
+                ],
+                'versions' => $a->prescriptions->map(fn (Prescription $p) => $this->shape($p))->reverse()->values(),
+            ]),
+            'meta' => ['page' => $page->currentPage(), 'per_page' => $page->perPage(), 'total' => $page->total()],
+        ])->header('Cache-Control', 'no-store, private');
     }
 
     public function store(UploadPrescriptionRequest $r, string $reference): JsonResponse

@@ -45,6 +45,7 @@ class AppointmentPolicy
         'RESCHEDULE_EXPIRED' => 'This reschedule request has expired.',
         'ALREADY_CHECKED_IN' => 'The patient has already checked in.',
         'CHECK_IN_NOT_OPEN' => 'Check-in is available on the day of the appointment.',
+        'NOT_IN_CLINIC' => 'Check-in is only for in-clinic visits. Online attendance is recorded when the doctor starts.',
         'CHECK_IN_REQUIRED' => 'Record the patient check-in before starting an in-clinic consultation.',
         'TOO_EARLY' => 'The consultation cannot be started yet.',
         'START_WINDOW_CLOSED' => 'The day of this appointment has passed.',
@@ -132,6 +133,10 @@ class AppointmentPolicy
             case 'check_in':
                 if (! $doctor && ! $staff) {
                     return 'FORBIDDEN';
+                }
+                // D02-19: an online visit has no arrival; attendance is recorded by the start.
+                if ($a->mode !== ConsultationMode::InClinic->value) {
+                    return 'NOT_IN_CLINIC';
                 }
                 if ($status !== AppointmentStatus::Confirmed) {
                     return 'INVALID_TRANSITION';

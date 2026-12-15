@@ -102,9 +102,11 @@ class RentalSeeder extends Seeder
             'rent_minor' => $clinic->rent_minor, 'deposit_minor' => $clinic->deposit_minor, 'inclusions' => 'Air conditioning, private cabin, shared reception',
             'agreement_reference' => 'UHC-DEMO-AGR-'.str_pad((string) (ClinicAllocation::count() + 1), 3, '0', STR_PAD_LEFT), 'agreement_confirmed_at' => $from->subDays(3), 'verified_by' => $admin->id,
             'actor_id' => $admin->id, 'status' => $status, 'effective_end' => $effectiveEnd]);
-        $e1 = $enquiry('Dr Demo Applicant One', EnquiryStatus::Accepted, $c(101), 40);
-        $allocate($c(101), $tenants[1], $today->subMonths(2), $today->addMonths(4), 'active', null, $e1);
-        $allocate($c(203), $tenants[2], $today->subMonth(), $today->addMonths(5), 'active');
+        // Clinics 101–205 are the demo doctors' consultation rooms (linked above). Anything that blocks a room
+        // (running tenancy, live hold, maintenance block) goes on clinics 301+ so the doctors keep their in-clinic slots.
+        $e1 = $enquiry('Dr Demo Applicant One', EnquiryStatus::Accepted, $c(301), 40);
+        $allocate($c(301), $tenants[1], $today->subMonths(2), $today->addMonths(4), 'active', null, $e1);
+        $allocate($c(303), $tenants[2], $today->subMonth(), $today->addMonths(5), 'active');
         $allocate($c(302), $tenants[3], $today->addDays(20), $today->addDays(20)->addMonths(6), 'scheduled');
         $allocate($c(104), $tenants[4], $today->subMonths(8), $today->subMonths(2), 'ended');
         $allocate($c(402), $tenants[5], $today->subMonths(4), $today->addMonths(2), 'terminated', $today->subDays(10)->toDateString());
@@ -113,7 +115,7 @@ class RentalSeeder extends Seeder
         $hold = fn (Clinic $clinic, RentalEnquiry $e, CarbonImmutable $expires, string $status) => ClinicReservation::create([
             'clinic_id' => $clinic->id, 'enquiry_id' => $e->id, 'starts_on' => $today->addDays(25)->toDateString(), 'ends_on' => $today->addDays(25)->addMonths(3)->toDateString(),
             'expires_at' => $expires, 'status' => $status, 'actor_id' => $admin->id]);
-        foreach ([[202, 'Dr Demo Applicant Two'], [305, 'Dr Demo Applicant Three'], [404, 'Dr Demo Applicant Four']] as [$room, $name]) {
+        foreach ([[403, 'Dr Demo Applicant Two'], [305, 'Dr Demo Applicant Three'], [404, 'Dr Demo Applicant Four']] as [$room, $name]) {
             $hold($c($room), $enquiry($name, EnquiryStatus::Accepted, $c($room), 1), CarbonImmutable::now()->addHours(30), 'active');
         }
         foreach ([[103, 'Dr Demo Applicant Five'], [205, 'Dr Demo Applicant Six']] as [$room, $name]) {
@@ -122,7 +124,7 @@ class RentalSeeder extends Seeder
 
         // Maintenance: one clinic closed now, two planned blocks.
         $c(405)->update(['operational_status' => 'maintenance']);
-        ClinicBlock::create(['clinic_id' => $c(201)->id, 'starts_on' => $today->addDays(14)->toDateString(), 'ends_on' => $today->addDays(16)->toDateString(), 'reason' => 'AC servicing', 'created_by' => $admin->id]);
+        ClinicBlock::create(['clinic_id' => $c(401)->id, 'starts_on' => $today->addDays(14)->toDateString(), 'ends_on' => $today->addDays(16)->toDateString(), 'reason' => 'AC servicing', 'created_by' => $admin->id]);
         ClinicBlock::create(['clinic_id' => $c(304)->id, 'starts_on' => $today->addDays(40)->toDateString(), 'ends_on' => $today->addDays(50)->toDateString(), 'reason' => 'Interior renovation', 'created_by' => $admin->id]);
         $c(105)->update(['published' => false]);                  // one clinic kept unpublished
 
@@ -138,6 +140,6 @@ class RentalSeeder extends Seeder
                 RentalVisit::create(['enquiry_id' => $e->id, 'clinic_id' => $c(204)->id, 'scheduled_at' => now()->addDays(2)->setTime(11, 0), 'status' => 'scheduled', 'assigned_to' => $admin->id]);
             }
         }
-        RentalVisit::create(['enquiry_id' => $e1->id, 'clinic_id' => $c(101)->id, 'scheduled_at' => now()->subDays(30), 'status' => 'completed', 'assigned_to' => $admin->id]);
+        RentalVisit::create(['enquiry_id' => $e1->id, 'clinic_id' => $c(301)->id, 'scheduled_at' => now()->subDays(30), 'status' => 'completed', 'assigned_to' => $admin->id]);
     }
 }
