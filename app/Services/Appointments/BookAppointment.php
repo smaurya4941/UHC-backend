@@ -48,7 +48,7 @@ class BookAppointment
         if (! $actor->hasPermission($assisted ? Permission::AppointmentsBookForPatient : Permission::AppointmentsBookSelf)) {
             throw new ApiException(403, 'FORBIDDEN', 'You are not allowed to make this booking.');
         }
-        if (! $assisted && ! $actor->hasVerifiedEmail()) {
+        if (! $assisted && $actor->requiresEmailVerification() && ! $actor->hasVerifiedEmail()) {
             throw new ApiException(403, 'EMAIL_NOT_VERIFIED', 'Verify your email address before booking.');
         }
         $patientId = $assisted ? (int) $in['patient_id'] : PatientProfile::where('user_id', $actor->id)->value('id');

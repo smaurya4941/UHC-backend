@@ -4,6 +4,7 @@ namespace App\Http\Requests\Auth;
 
 use App\Support\Phone;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password;
 
 class RegisterPatientRequest extends FormRequest
@@ -25,10 +26,10 @@ class RegisterPatientRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'name' => ['required', 'string', 'min:2', 'max:150'],
+            'name' => ['nullable', 'string', 'min:2', 'max:150'],
             'email' => ['required', 'string', 'email:rfc', 'max:254', 'unique:users,email'],
-            'phone' => ['required', 'string', 'regex:'.Phone::PATTERN],
-            'password' => ['required', 'confirmed', Password::min(8)->mixedCase()->numbers()],
+            'phone' => ['nullable', 'string', 'regex:'.Phone::PATTERN],
+            'password' => ['required', Password::min(8)->mixedCase()->numbers(), Rule::when($this->has('password_confirmation'), 'confirmed')],
             'accept_terms' => ['accepted'],
             // FR-AUTH-001 (r1.1): self-registration is for adults only (D02-16).
             'adult_declaration' => ['accepted'],

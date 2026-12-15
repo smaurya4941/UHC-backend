@@ -24,7 +24,9 @@ class RegisterController extends Controller
         $user->load('roleRecords', 'patientProfile');
 
         return (new UserResource($user))
-            ->additional(['message' => 'Account created. Please check your email to verify your address.'])
+            ->additional(['message' => $user->requiresEmailVerification()
+                ? 'Account created. Please check your email to verify your address.'
+                : 'Account created.'])
             ->response()
             ->setStatusCode(201);
     }

@@ -7,6 +7,7 @@ use App\Models\ClinicReservation;
 use App\Models\EnquiryNote;
 use App\Models\RentalEnquiry;
 use App\Models\RentalVisit;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
@@ -32,7 +33,7 @@ class EnquiryTest extends TestCase
         $this->assertSame('v1', $e->consent_version);
         $this->assertNotNull($e->consent_at);
         $this->assertSame(0, ClinicReservation::count());
-        $this->assertSame(0, \App\Models\User::count());
+        $this->assertSame(0, User::count());
         // The public cannot look an enquiry up.
         $this->getJson('/api/v1/rental-enquiries/'.$e->reference)->assertNotFound();
         $this->getJson('/api/v1/admin/enquiries')->assertUnauthorized();
@@ -46,10 +47,21 @@ class EnquiryTest extends TestCase
         $this->submit($this->guestPayload(['email' => 'nope']))->assertFieldErrors('email');
         $this->submit($this->guestPayload(['move_in' => '2020-01-01']))->assertFieldErrors('move_in');
         $this->submit($this->guestPayload(['budget_minor' => -5]))->assertFieldErrors('budget_minor');
-        $this->submit($this->guestPayload(['clinic_id' => null, 'requirements' => null]))->assertFieldErrors('requirements');
         $this->submit($this->guestPayload(['clinic_id' => $this->clinic()->id]))->assertFieldErrors('clinic_id');   // unpublished
         $this->submit($this->guestPayload(['consent_version' => 'old']))->assertErrorCode('CONSENT_OUTDATED', 409);
         $this->assertSame(0, RentalEnquiry::count());
+    }
+
+    public function test_a_guest_can_enquire_with_only_the_required_contact_details_and_specialty(): void
+    {
+        $body = array_diff_key($this->guestPayload(), array_flip(['email', 'clinic_id', 'requirements']));
+        $this->submit($body)->assertCreated();
+
+        $enquiry = RentalEnquiry::firstOrFail();
+        $this->assertNull($enquiry->email);
+        $this->assertNull($enquiry->clinic_id);
+        $this->assertNull($enquiry->requirements);
+        $this->assertNotNull($enquiry->consent_at);
     }
 
     public function test_retries_return_the_same_reference_and_independent_enquiries_are_allowed(): void

@@ -20,6 +20,7 @@ class DatabaseSeeder extends Seeder
             DemoUserSeeder::class,
             DoctorSeeder::class,
             RentalSeeder::class,
+            TestimonialSeeder::class,
         ]);
     }
 }

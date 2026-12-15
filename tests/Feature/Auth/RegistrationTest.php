@@ -17,11 +17,8 @@ class RegistrationTest extends TestCase
     private function payload(array $overrides = []): array
     {
         return array_merge([
-            'name' => 'Asha Verma',
             'email' => 'Asha.Verma@Example.com',
-            'phone' => '98765 43210',
             'password' => 'Secret@123',
-            'password_confirmation' => 'Secret@123',
             'accept_terms' => true,
             'adult_declaration' => true,
         ], $overrides);
@@ -29,15 +26,19 @@ class RegistrationTest extends TestCase
 
     public function test_patient_can_register_and_is_logged_in(): void
     {
+        config(['uhc.patient_email_verification_required' => false]);
         Notification::fake();
 
         $response = $this->postJson('/api/v1/auth/register', $this->payload());
 
         $response->assertCreated()
             ->assertJsonPath('data.email', 'asha.verma@example.com')
-            ->assertJsonPath('data.phone', '+919876543210')
+            ->assertJsonPath('data.name', 'Patient')
+            ->assertJsonPath('data.phone', null)
             ->assertJsonPath('data.roles', ['patient'])
-            ->assertJsonPath('data.email_verified', false);
+            ->assertJsonPath('data.email_verified', false)
+            ->assertJsonPath('data.email_verification_required', false)
+            ->assertJsonPath('message', 'Account created.');
 
         $user = User::where('email', 'asha.verma@example.com')->firstOrFail();
         $this->assertTrue($user->hasRole(Role::Patient));
@@ -54,7 +55,21 @@ class RegistrationTest extends TestCase
         ]);
         $this->assertAuthenticatedAs($user, 'web');
 
-        Notification::assertSentTo($user, QueuedVerifyEmail::class);
+        Notification::assertNothingSent();
+    }
+
+    public function test_registration_sends_verification_when_reenabled_and_accepts_a_mobile(): void
+    {
+        config(['uhc.patient_email_verification_required' => true]);
+        Notification::fake();
+
+        $this->postJson('/api/v1/auth/register', $this->payload(['phone' => '98765 43210']))
+            ->assertCreated()
+            ->assertJsonPath('data.phone', '+919876543210')
+            ->assertJsonPath('data.email_verified', false)
+            ->assertJsonPath('data.email_verification_required', true);
+
+        Notification::assertSentTo(User::where('email', 'asha.verma@example.com')->firstOrFail(), QueuedVerifyEmail::class);
     }
 
     public function test_email_must_be_unique_case_insensitively(): void
@@ -85,7 +100,6 @@ class RegistrationTest extends TestCase
             'terms not accepted' => [['accept_terms' => false], 'accept_terms'],
             'adult declaration missing' => [['adult_declaration' => null], 'adult_declaration'],
             'adult declaration refused' => [['adult_declaration' => false], 'adult_declaration'],
-            'missing name' => [['name' => ''], 'name'],
             'bad email' => [['email' => 'not-an-email'], 'email'],
         ];
     }

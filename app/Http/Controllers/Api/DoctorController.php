@@ -86,6 +86,23 @@ class DoctorController
         return response()->json(['data' => $service->summary($d, $data['mode'])])->header('Cache-Control', 'no-store');
     }
 
+    /**
+     * GET /doctors/next-slots?slugs=a,b,c: earliest free slot per doctor (either mode), null when none.
+     * One request for a whole card grid; unknown or hidden slugs are skipped.
+     */
+    public function nextSlots(Request $r, GenerateSlots $service)
+    {
+        $r->validate(['slugs' => 'required|string|max:1200']);
+        $slugs = array_slice(array_values(array_unique(array_filter(array_map('trim', explode(',', $r->query('slugs')))))), 0, 12);
+
+        $out = [];
+        foreach (DoctorProfile::visible()->with(['room', 'services', 'weekly', 'exceptions'])->whereIn('slug', $slugs)->get() as $d) {
+            $out[$d->slug] = $service->next($d);
+        }
+
+        return response()->json(['data' => $out])->header('Cache-Control', 'no-store');
+    }
+
     public function own(Request $r)
     {
         return new OwnDoctorResource(DoctorProfile::where('user_id', $r->user()->id)->firstOrFail());

@@ -16,15 +16,15 @@ use Illuminate\Support\Facades\DB;
 class RegisterPatient
 {
     /**
-     * @param  array{name: string, email: string, phone: string, password: string}  $data
+     * @param  array{name?: string|null, email: string, phone?: string|null, password: string}  $data
      */
     public function handle(array $data, ?string $ip = null): User
     {
         $user = DB::transaction(function () use ($data, $ip) {
             $user = User::create([
-                'name' => $data['name'],
+                'name' => $data['name'] ?? 'Patient',
                 'email' => $data['email'],
-                'phone' => $data['phone'],
+                'phone' => $data['phone'] ?? null,
                 'password' => $data['password'],
             ]);
 
@@ -50,8 +50,9 @@ class RegisterPatient
             return $user;
         });
 
-        // Sends the (queued, after-commit) verification email.
-        event(new Registered($user));
+        if ($user->requiresEmailVerification()) {
+            event(new Registered($user));
+        }
 
         return $user;
     }

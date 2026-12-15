@@ -114,6 +114,11 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->hasRole(Role::Admin);
     }
 
+    public function requiresEmailVerification(): bool
+    {
+        return $this->primaryRole() !== Role::Patient || config('uhc.patient_email_verification_required');
+    }
+
     /** Idempotent: assigning an existing role is a no-op. */
     public function assignRole(Role $role): void
     {

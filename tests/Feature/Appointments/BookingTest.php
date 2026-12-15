@@ -94,6 +94,7 @@ class BookingTest extends TestCase
         $other = DoctorProfile::where('slug', 'mira-cedar')->firstOrFail();
         $this->book($this->payload($other, self::MON_1020))->assertErrorCode('PATIENT_OVERLAP', 409);
 
+        config(['uhc.patient_email_verification_required' => true]);
         $this->sign(User::factory()->patient()->unverified()->create());
         $this->book($this->payload($this->doctor, self::MON_11))->assertErrorCode('EMAIL_NOT_VERIFIED', 403);
         $this->sign($this->receptionist());
@@ -103,6 +104,21 @@ class BookingTest extends TestCase
         $this->doctor->update(['published_at' => null]);
         $this->sign($patient);
         $this->book($this->payload($this->doctor, self::MON_11))->assertErrorCode('DOCTOR_UNAVAILABLE', 409);
+    }
+
+    public function test_new_patient_can_book_when_email_verification_is_disabled(): void
+    {
+        config(['uhc.patient_email_verification_required' => false]);
+        $this->postJson('/api/v1/auth/register', [
+            'email' => 'new-patient@example.com',
+            'password' => 'Secret@123',
+            'accept_terms' => true,
+            'adult_declaration' => true,
+        ])->assertCreated()->assertJsonPath('data.email_verified', false);
+        $this->sign(User::where('email', 'new-patient@example.com')->firstOrFail());
+
+        $this->book($this->payload($this->doctor))->assertCreated()
+            ->assertJsonPath('data.status', 'pending_confirmation');
     }
 
     public function test_pending_booking_expires_on_read_and_the_job_records_it(): void

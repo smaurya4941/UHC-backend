@@ -25,6 +25,7 @@ class UserResource extends JsonResource
             'email' => $this->email,
             'phone' => $this->phone,
             'email_verified' => $this->hasVerifiedEmail(),
+            'email_verification_required' => $this->requiresEmailVerification(),
             'status' => $this->status->value,
             'roles' => array_map(fn (Role $r) => $r->value, $this->roles()),
             'primary_role' => $this->primaryRole()?->value,

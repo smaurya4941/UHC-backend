@@ -43,10 +43,8 @@ class SubmitEnquiry
                 // Only clinics the public can see may be named (a hidden room is not confirmed to exist).
                 $clinic = Clinic::public()->whereKey($in['clinic_id'])->first();
                 if (! $clinic) {
-                    throw ValidationException::withMessages(['clinic_id' => 'Choose a clinic from the list, or describe what you need.']);
+                    throw ValidationException::withMessages(['clinic_id' => 'Choose a clinic from the list or select No preference.']);
                 }
-            } elseif (blank($in['requirements'] ?? null)) {
-                throw ValidationException::withMessages(['requirements' => 'Tell us what you are looking for, or choose a clinic.']);
             }
             $now = now();
             $enquiry = RentalEnquiry::create([

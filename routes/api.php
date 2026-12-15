@@ -18,6 +18,8 @@ use App\Http\Controllers\Api\DoctorController;
 use App\Http\Controllers\Api\PatientController;
 use App\Http\Controllers\Api\Public\PublicClinicController;
 use App\Http\Controllers\Api\Public\SiteController;
+use App\Http\Controllers\Api\Public\TestimonialController;
+use App\Http\Controllers\Api\TestimonialAdminController;
 use App\Http\Controllers\Api\Rentals\ClinicImageController;
 use App\Http\Controllers\Api\Rentals\CommitmentController;
 use App\Http\Controllers\Api\Rentals\EnquiryController;
@@ -42,7 +44,9 @@ use Illuminate\Support\Facades\Route;
 
 // ---------------------------------------------------------------- public
 Route::get('/site-info', SiteController::class)->name('site-info');
+Route::get('/testimonials', [TestimonialController::class, 'index']);
 Route::get('/doctors', [DoctorController::class, 'index']);
+Route::get('/doctors/next-slots', [DoctorController::class, 'nextSlots']);
 Route::get('/doctors/{slug}', [DoctorController::class, 'show']);
 Route::get('/doctors/{slug}/photo', [DoctorController::class, 'photo']);
 Route::get('/doctors/{slug}/slots', [DoctorController::class, 'slots']);
@@ -223,5 +227,12 @@ Route::middleware(['auth:sanctum', 'active', 'mfa', 'cache.headers:private;no_st
         Route::post('/allocations/{allocation}/amend', [CommitmentController::class, 'allocationAmend'])->whereNumber('allocation');
         Route::post('/allocations/{allocation}/cancel', [CommitmentController::class, 'allocationCancel'])->whereNumber('allocation');
         Route::post('/allocations/{allocation}/terminate', [CommitmentController::class, 'allocationTerminate'])->whereNumber('allocation');
+    });
+
+    Route::middleware('can:settings.manage')->prefix('testimonials')->group(function () {
+        Route::get('/', [TestimonialAdminController::class, 'index']);
+        Route::post('/', [TestimonialAdminController::class, 'store']);
+        Route::patch('/{testimonial}', [TestimonialAdminController::class, 'update'])->whereNumber('testimonial');
+        Route::delete('/{testimonial}', [TestimonialAdminController::class, 'destroy'])->whereNumber('testimonial');
     });
 });

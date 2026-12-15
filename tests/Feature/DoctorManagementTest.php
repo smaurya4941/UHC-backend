@@ -48,7 +48,9 @@ class DoctorManagementTest extends TestCase
         $this->patchJson('/api/v1/admin/users/'.$admin->id, ['action' => 'roles', 'roles' => ['receptionist'], 'reason' => 'Handover'])->assertErrorCode('LAST_ADMIN', 409);
         $id = $this->postJson('/api/v1/admin/specializations', ['name' => 'Demo Specialty', 'active' => true])->assertOk()->json('data.id');
         $this->putJson('/api/v1/admin/specializations/'.$id, ['name' => 'Demo Specialty', 'active' => false])->assertOk();
-        $this->getJson('/api/v1/specializations')->assertJsonCount(0, 'data');
+        $this->getJson('/api/v1/specializations')
+            ->assertJsonFragment(['name' => 'Dentistry', 'slug' => 'dentistry'])
+            ->assertJsonMissing(['id' => $id]);
         $d = $this->seeded();
         $this->putJson('/api/v1/admin/specializations/'.$d->specializations()->first()->id, ['name' => 'In use', 'active' => false])->assertOk();
         $this->assertNull($d->fresh()->published_at);

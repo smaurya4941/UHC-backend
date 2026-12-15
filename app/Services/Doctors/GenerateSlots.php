@@ -61,6 +61,35 @@ class GenerateSlots
     }
 
     /**
+     * The earliest bookable slot across both modes within the advance window, or null.
+     * Used by the public doctor cards ("Next: today 4:30 pm"); the booking itself still revalidates.
+     *
+     * @return array{start: string, mode: string}|null
+     */
+    public function next(DoctorProfile $doctor): ?array
+    {
+        $today = CarbonImmutable::now(config('uhc.business_timezone'))->startOfDay();
+        $advance = (int) Settings::get('booking.advance_days');
+
+        for ($i = 0; $i < $advance; $i++) {
+            $date = $today->addDays($i)->toDateString();
+            $best = null;
+            foreach (['online', 'in_clinic'] as $mode) {
+                foreach ($this->available($doctor, $date, $mode) as $slot) {
+                    if ($best === null || $slot['start']->lt($best['start'])) {
+                        $best = ['start' => $slot['start'], 'mode' => $mode];
+                    }
+                }
+            }
+            if ($best !== null) {
+                return ['start' => $best['start']->utc()->toIso8601String(), 'mode' => $best['mode']];
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * The available slot that starts exactly at $start, or null.
      *
      * @param  int|null  $duration  keep this length instead of the service's current one (reschedules)

@@ -14,6 +14,8 @@ return [
 
     'frontend_url' => rtrim(env('FRONTEND_URL', 'http://localhost:3000'), '/'),
 
+    'patient_email_verification_required' => (bool) env('PATIENT_EMAIL_VERIFICATION_REQUIRED', false),
+
     // Slots are generated and displayed in this timezone; the DB stores UTC.
     'business_timezone' => env('BUSINESS_TIMEZONE', 'Asia/Kolkata'),
 
@@ -72,8 +74,8 @@ return [
         // Version of the contact-consent text shown on the public rental form.
         'legal.rental_contact_consent_version' => 'v1',
 
-        'site.contact_phone' => '+91 120 000 0000',
-        'site.contact_email' => 'care@uhc.example.com',
-        'site.address' => 'CIPL Office, Sector 18, Noida, Uttar Pradesh 201301',
+        'site.contact_phone' => '+91 99999 18600',
+        'site.contact_email' => 'Unifiedhealthclinics@gmail.com',
+        'site.address' => 'C-02, DLF Alameda Central, Sector 73, Gurugram',
     ],
 ];
