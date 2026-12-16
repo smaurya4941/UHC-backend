@@ -38,6 +38,9 @@ class PreflightCommand extends Command
         $this->check('MFA is enforced', $env('uhc.mfa.enforce') === true, 'Set MFA_ENFORCED=true: staff and doctors would reach the app without two-step verification.');
         $this->check('Sanctum stateful domains list only the real site', ! preg_match('/localhost|127\.0\.0\.1|::1/', (string) implode(',', (array) config('sanctum.stateful'))), 'Set SANCTUM_STATEFUL_DOMAINS to the production frontend host only.');
         $this->check('Mail is really sent', ! in_array(config('mail.default'), ['log', 'array'], true), 'MAIL_MAILER=log means no email ever leaves the server.', warn: true);
+        $from = (string) config('mail.from.address');
+        $this->check('Mail "from" address is a real address', $from !== '' && ! str_ends_with($from, '.example.com') && ! str_ends_with($from, '@example.com'), 'Set MAIL_FROM_ADDRESS to the real sender (with Gmail it must be the Gmail account itself).', warn: true);
+        $this->check('Gmail sender matches the SMTP login', ! str_contains((string) config('mail.mailers.smtp.host'), 'gmail') || strcasecmp($from, (string) config('mail.mailers.smtp.username')) === 0, 'Gmail rewrites any other From address to the login address; set MAIL_FROM_ADDRESS equal to MAIL_USERNAME.', warn: true);
         $this->check('Log level is not debug', config('logging.channels.daily.level') !== 'debug', 'Use LOG_LEVEL=warning or error in production.', warn: true);
 
         $db = config('database.connections.'.config('database.default'));

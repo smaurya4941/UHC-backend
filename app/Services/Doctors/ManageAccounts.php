@@ -23,8 +23,9 @@ class ManageAccounts
     private function invite(User $u): void
     {
         $token = Str::random(64);
-        DB::table('account_invitations')->updateOrInsert(['user_id' => $u->id], ['token_hash' => hash('sha256', $token), 'expires_at' => now()->addHours(Settings::get('doctor.invite_hours')), 'created_at' => now(), 'updated_at' => now()]);
-        $u->notify(new StaffInvitation($token));
+        $hours = (int) Settings::get('doctor.invite_hours');
+        DB::table('account_invitations')->updateOrInsert(['user_id' => $u->id], ['token_hash' => hash('sha256', $token), 'expires_at' => now()->addHours($hours), 'created_at' => now(), 'updated_at' => now()]);
+        $u->notify(new StaffInvitation($token, $hours));
         Audit::record('user.invitation_sent', $u);
     }
 
