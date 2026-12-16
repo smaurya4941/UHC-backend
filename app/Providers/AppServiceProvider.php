@@ -59,14 +59,27 @@ class AppServiceProvider extends ServiceProvider
         }
     }
 
+    private function isInternal(Request $request): bool
+    {
+        return in_array($request->ip(), ['127.0.0.1', '::1'], true);
+    }
+
     private function registerRateLimiters(): void
     {
         // Guests sending rental enquiries: a burst limit per IP on every request. The hourly cap (FR-ENQ-014) counts only
         // accepted enquiries and lives in PublicClinicController::enquire.
         RateLimiter::for('rental-enquiry', fn (Request $request) => Limit::perMinute(30)->by($request->ip()));
 
-        // Default limit for API traffic.
-        RateLimiter::for('api', fn (Request $request) => Limit::perMinute(120)->by($request->user()?->id ?: $request->ip()));
+        // Every signed-in request, per account (the guest case never reaches here). Generous: it only stops runaway scripts.
+        RateLimiter::for('api', fn (Request $request) => Limit::perMinute(240)->by('user:'.($request->user()?->id ?: $request->ip())));
+
+        // Public pages and photos (Phase 10.4), per visitor IP. Next.js server-side rendering calls the backend directly from
+        // this machine with no client address, so loopback calls are not counted: they come from our own server, and real
+        // visitors arrive through the proxy with their own address in X-Forwarded-For.
+        RateLimiter::for('public-read', fn (Request $request) => $this->isInternal($request) ? Limit::none() : Limit::perMinute(300)->by('read:'.$request->ip()));
+
+        // Public searches that run real queries (doctor and clinic search, slots, next-slots): a stricter second limit.
+        RateLimiter::for('public-search', fn (Request $request) => $this->isInternal($request) ? Limit::none() : Limit::perMinute(60)->by('search:'.$request->ip()));
 
         // Unauthenticated auth endpoints (register, login, forgot/reset password).
         RateLimiter::for('auth', fn (Request $request) => Limit::perMinute(10)->by($request->ip()));

@@ -46,21 +46,24 @@ use Illuminate\Support\Facades\Route;
 */
 
 // ---------------------------------------------------------------- public
-Route::get('/site-info', SiteController::class)->name('site-info');
-Route::get('/testimonials', [TestimonialController::class, 'index']);
-Route::get('/doctors', [DoctorController::class, 'index']);
-Route::get('/doctors/next-slots', [DoctorController::class, 'nextSlots']);
-Route::get('/doctors/{slug}', [DoctorController::class, 'show']);
-Route::get('/doctors/{slug}/photo', [DoctorController::class, 'photo']);
-Route::get('/doctors/{slug}/slots', [DoctorController::class, 'slots']);
-Route::get('/doctors/{slug}/availability', [DoctorController::class, 'availability']);
-// Phase 9: Rent a Clinic (public). Only published, active clinics are visible; no login needed.
-Route::get('/clinics', [PublicClinicController::class, 'index']);
-Route::get('/clinics/{slug}', [PublicClinicController::class, 'show']);
-Route::get('/clinics/{slug}/images/{image}', [PublicClinicController::class, 'image'])->whereNumber('image');
-Route::get('/facilities', [PublicClinicController::class, 'facilities']);
+Route::middleware('throttle:public-read')->group(function () {
+    Route::get('/site-info', SiteController::class)->name('site-info');
+    Route::get('/testimonials', [TestimonialController::class, 'index']);
+    // Searches that run real queries also get the stricter public-search limit (Phase 10.4).
+    Route::get('/doctors', [DoctorController::class, 'index'])->middleware('throttle:public-search');
+    Route::get('/doctors/next-slots', [DoctorController::class, 'nextSlots'])->middleware('throttle:public-search');
+    Route::get('/doctors/{slug}', [DoctorController::class, 'show']);
+    Route::get('/doctors/{slug}/photo', [DoctorController::class, 'photo']);
+    Route::get('/doctors/{slug}/slots', [DoctorController::class, 'slots'])->middleware('throttle:public-search');
+    Route::get('/doctors/{slug}/availability', [DoctorController::class, 'availability'])->middleware('throttle:public-search');
+    // Phase 9: Rent a Clinic (public). Only published, active clinics are visible; no login needed.
+    Route::get('/clinics', [PublicClinicController::class, 'index'])->middleware('throttle:public-search');
+    Route::get('/clinics/{slug}', [PublicClinicController::class, 'show']);
+    Route::get('/clinics/{slug}/images/{image}', [PublicClinicController::class, 'image'])->whereNumber('image');
+    Route::get('/facilities', [PublicClinicController::class, 'facilities']);
+    Route::get('/{catalog}', [DoctorAdministrationController::class, 'catalog'])->whereIn('catalog', ['languages', 'specializations']);
+});
 Route::post('/rental-enquiries', [PublicClinicController::class, 'enquire'])->middleware('throttle:rental-enquiry')->name('rental-enquiries.store');
-Route::get('/{catalog}', [DoctorAdministrationController::class, 'catalog'])->whereIn('catalog', ['languages', 'specializations']);
 Route::post('/auth/set-password', [DoctorAdministrationController::class, 'accept'])->middleware('throttle:auth')->name('invitation.accept');
 
 // ---------------------------------------------------------------- auth (guest)
@@ -84,7 +87,7 @@ Route::prefix('auth')->name('auth.')->group(function () {
 
 // ---------------------------------------------------------------- signed in: own account
 // Reachable before MFA setup, so a privileged user can finish setting it up.
-Route::middleware(['auth:sanctum', 'active'])->prefix('auth')->name('auth.')->group(function () {
+Route::middleware(['auth:sanctum', 'active', 'throttle:api'])->prefix('auth')->name('auth.')->group(function () {
     Route::get('/me', [ProfileController::class, 'show'])->name('me');
     Route::patch('/me', [ProfileController::class, 'update'])->name('me.update');
     Route::put('/password', [ProfileController::class, 'updatePassword'])->name('password.update');
@@ -103,11 +106,11 @@ Route::middleware(['auth:sanctum', 'active'])->prefix('auth')->name('auth.')->gr
 
 // ---------------------------------------------------------------- signed in: application
 // Every module route (Phases 6–9) goes inside this group.
-Route::middleware(['auth:sanctum', 'active', 'mfa', 'cache.headers:private;no_store'])->group(function () {
+Route::middleware(['auth:sanctum', 'active', 'mfa', 'throttle:api', 'cache.headers:private;no_store'])->group(function () {
     Route::put('/auth/email', ChangeEmailController::class)->middleware(['can:profile.manage_own', 'throttle:auth']);
     Route::middleware('can:doctor.profile.manage_own')->group(function () {
         Route::get('/doctor/profile', [DoctorController::class, 'own']);
-        Route::post('/doctor/profile/{action}', [DoctorController::class, 'change'])->whereIn('action', ['edit', 'submit', 'upload']);
+        Route::post('/doctor/profile/{action}', [DoctorController::class, 'change'])->whereIn('action', ['edit', 'submit', 'upload'])->middleware('throttle:20,1');
     });
     Route::put('/doctor/schedule', [DoctorController::class, 'change'])->defaults('action', 'schedule')->middleware('can:doctor.schedule.manage_own');
     Route::prefix('admin')->middleware('can:doctors.manage')->group(function () {
@@ -170,7 +173,7 @@ Route::middleware(['auth:sanctum', 'active', 'mfa', 'cache.headers:private;no_st
 // ---------------------------------------------------------------- Phase 9: Rent a Clinic (admin)
 // inventory.manage: buildings, floors, clinics, facilities, photos, maintenance. rentals.manage: leads, tenants, holds, tenancies.
 // Both are admin-only (receptionists have no rental access). Bad ids are 404 via whereNumber / model binding.
-Route::middleware(['auth:sanctum', 'active', 'mfa', 'cache.headers:private;no_store'])->prefix('admin')->group(function () {
+Route::middleware(['auth:sanctum', 'active', 'mfa', 'throttle:api', 'cache.headers:private;no_store'])->prefix('admin')->group(function () {
     Route::middleware('can:inventory.manage')->group(function () {
         Route::get('/buildings', [InventoryController::class, 'buildings']);
         Route::post('/buildings', [InventoryController::class, 'storeBuilding']);
@@ -197,7 +200,7 @@ Route::middleware(['auth:sanctum', 'active', 'mfa', 'cache.headers:private;no_st
         Route::post('/clinics/{clinic}/blocks', [InventoryController::class, 'storeBlock'])->whereNumber('clinic');
         Route::get('/clinics/{clinic}/availability', [InventoryController::class, 'availability'])->whereNumber('clinic');
         Route::post('/clinic-blocks/{block}/release', [InventoryController::class, 'releaseBlock'])->whereNumber('block');
-        Route::post('/clinics/{clinic}/images', [ClinicImageController::class, 'store'])->whereNumber('clinic');
+        Route::post('/clinics/{clinic}/images', [ClinicImageController::class, 'store'])->whereNumber('clinic')->middleware('throttle:20,1');
         Route::patch('/clinic-images/{image}', [ClinicImageController::class, 'update'])->whereNumber('image');
         Route::delete('/clinic-images/{image}', [ClinicImageController::class, 'destroy'])->whereNumber('image');
         Route::get('/clinic-images/{image}/file', [ClinicImageController::class, 'file'])->whereNumber('image');

@@ -5,7 +5,7 @@ namespace App\Models;
 use App\Enums\TestimonialRole;
 use Illuminate\Database\Eloquent\Model;
 
-/** Short quote from a patient or doctor, shown on the home page once an admin publishes it. */
+/** Short quote from a patient or doctor, eligible for public display after publication. */
 class Testimonial extends Model
 {
     protected $guarded = ['id'];

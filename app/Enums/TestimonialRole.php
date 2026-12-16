@@ -2,7 +2,7 @@
 
 namespace App\Enums;
 
-/** Who a testimonial is from. Shown as a badge on the public site. */
+/** The audience group a published testimonial belongs to. */
 enum TestimonialRole: string
 {
     case Patient = 'patient';

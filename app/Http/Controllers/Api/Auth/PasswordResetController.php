@@ -60,7 +60,8 @@ class PasswordResetController extends Controller
         );
 
         if ($status !== Password::PASSWORD_RESET) {
-            throw ValidationException::withMessages(['email' => __($status)]);
+            // One message for an unknown email, a wrong token and an expired one, so this endpoint can't confirm that an account exists.
+            throw ValidationException::withMessages(['email' => 'This password reset link is invalid or has expired. Please request a new one.']);
         }
 
         return response()->json(['message' => 'Your password has been reset. You can now log in.']);
