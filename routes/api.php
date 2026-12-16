@@ -19,6 +19,9 @@ use App\Http\Controllers\Api\PatientController;
 use App\Http\Controllers\Api\Public\PublicClinicController;
 use App\Http\Controllers\Api\Public\SiteController;
 use App\Http\Controllers\Api\Public\TestimonialController;
+use App\Http\Controllers\Api\AdminOverviewController;
+use App\Http\Controllers\Api\AuditLogController;
+use App\Http\Controllers\Api\SettingsAdminController;
 use App\Http\Controllers\Api\TestimonialAdminController;
 use App\Http\Controllers\Api\Rentals\ClinicImageController;
 use App\Http\Controllers\Api\Rentals\CommitmentController;
@@ -230,6 +233,15 @@ Route::middleware(['auth:sanctum', 'active', 'mfa', 'cache.headers:private;no_st
         Route::post('/allocations/{allocation}/terminate', [CommitmentController::class, 'allocationTerminate'])->whereNumber('allocation');
     });
 
+    Route::get('/overview', AdminOverviewController::class)->middleware('can:doctors.manage');
+    Route::middleware('can:settings.manage')->prefix('settings')->group(function () {
+        Route::get('/', [SettingsAdminController::class, 'index']);
+        Route::patch('/', [SettingsAdminController::class, 'update']);
+    });
+    Route::middleware('can:audit.view')->prefix('audit-logs')->group(function () {
+        Route::get('/', [AuditLogController::class, 'index']);
+        Route::get('/facets', [AuditLogController::class, 'facets']);
+    });
     Route::middleware('can:settings.manage')->prefix('testimonials')->group(function () {
         Route::get('/', [TestimonialAdminController::class, 'index']);
         Route::post('/', [TestimonialAdminController::class, 'store']);

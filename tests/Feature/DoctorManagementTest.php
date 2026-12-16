@@ -106,7 +106,7 @@ class DoctorManagementTest extends TestCase
         $d = $this->seeded();
         $this->getJson('/api/v1/doctors?per_page=2')->assertOk()->assertJsonCount(2, 'data')->assertJsonPath('meta.total', 5);
         $this->getJson('/api/v1/doctors?q=medicine&mode=online&language=hindi')->assertOk()->assertJsonPath('data.0.slug', $d->slug);
-        $this->getJson('/api/v1/doctors/'.$d->slug)->assertOk()->assertJsonMissingPath('data.registration_number')->assertJsonMissingPath('data.documents')->assertJsonMissingPath('data.email')->assertJsonMissingPath('data.council');
+        $this->getJson('/api/v1/doctors/'.$d->slug)->assertOk()->assertJsonPath('data.registration_number', $d->registration_number)->assertJsonPath('data.council', $d->council)->assertJsonMissingPath('data.documents')->assertJsonMissingPath('data.email');
         $this->getJson('/api/v1/doctors/tara-reed')->assertNotFound();
         $this->get('/api/v1/doctors/tara-reed/photo')->assertNotFound();
     }

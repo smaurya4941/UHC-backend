@@ -215,6 +215,21 @@ class BookingTest extends TestCase
             ->assertJsonPath('data.0.actor', 'patient')->assertJsonPath('data.0.actor_name', $alice->name);
     }
 
+    public function test_a_visit_finished_early_counts_as_past_straight_away(): void
+    {
+        $alice = $this->patient();
+        $ref = $this->booked($alice, $this->doctor);
+        // Booked Monday 10:00; it is Monday 07:00 now, so it is upcoming.
+        $this->sign($alice);
+        $this->getJson('/api/v1/appointments?scope=upcoming')->assertJsonPath('meta.total', 1);
+        $this->getJson('/api/v1/appointments?scope=past')->assertJsonPath('meta.total', 0);
+
+        // Completed before the booked end time: it moves to Past at once and leaves Upcoming.
+        Appointment::where('reference', $ref)->update(['status' => 'completed']);
+        $this->getJson('/api/v1/appointments?scope=upcoming')->assertJsonPath('meta.total', 0);
+        $this->getJson('/api/v1/appointments?scope=past')->assertJsonPath('meta.total', 1)->assertJsonPath('data.0.reference', $ref);
+    }
+
     public function test_availability_summary_counts_free_slots_per_day_and_site_info_quotes_policy(): void
     {
         $url = '/api/v1/doctors/'.$this->doctor->slug.'/availability?mode=online';

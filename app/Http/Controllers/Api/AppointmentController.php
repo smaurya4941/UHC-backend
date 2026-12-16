@@ -75,7 +75,11 @@ class AppointmentController
         }
         $past = $r->query('scope') === 'past';
         if ($r->query('scope')) {
-            $q->where('ends_at', $past ? '<=' : '>', $now);
+            // A visit that is completed or marked no-show is over even if its booked end time is still ahead.
+            $finished = [AppointmentStatus::Completed->value, AppointmentStatus::NoShow->value];
+            $past
+                ? $q->where(fn (Builder $q) => $q->where('ends_at', '<=', $now)->orWhereIn('status', $finished))
+                : $q->where('ends_at', '>', $now)->whereNotIn('status', $finished);
         }
         // patient_id narrows an audience-scoped list (a doctor sees only their own visits with that patient).
         foreach (['mode', 'doctor_id', 'patient_id'] as $field) {

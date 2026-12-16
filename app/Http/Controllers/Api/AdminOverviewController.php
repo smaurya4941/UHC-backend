@@ -1,0 +1,59 @@
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Enums\AppointmentStatus;
+use App\Enums\EnquiryStatus;
+use App\Enums\RescheduleStatus;
+use App\Enums\VerificationStatus;
+use App\Http\Controllers\Controller;
+use App\Models\Appointment;
+use App\Models\ClinicAllocation;
+use App\Models\ClinicReservation;
+use App\Models\DoctorProfile;
+use App\Models\RentalEnquiry;
+use App\Models\RescheduleRequest;
+use App\Models\Testimonial;
+use App\Models\UserRole;
+use App\Services\Rentals\ClinicConflicts;
+use Illuminate\Http\JsonResponse;
+
+/** GET /admin/overview: counts that tell an admin what needs attention today (permission doctors.manage). */
+class AdminOverviewController extends Controller
+{
+    public function __invoke(): JsonResponse
+    {
+        $tz = config('uhc.business_timezone');
+        $dayStart = now($tz)->startOfDay()->utc();
+        $dayEnd = now($tz)->addDay()->startOfDay()->utc();
+        $today = ClinicConflicts::today();
+        $soon = now($tz)->addDays(30)->toDateString();
+
+        $byStatus = Appointment::query()->where('starts_at', '>=', $dayStart)->where('starts_at', '<', $dayEnd)
+            ->selectRaw('status, COUNT(*) AS n')->groupBy('status')->pluck('n', 'status');
+
+        return response()->json(['data' => [
+            'generated_at' => now()->toIso8601String(),
+            'consult' => [
+                'today_total' => (int) $byStatus->sum(),
+                'today_by_status' => collect(AppointmentStatus::cases())->mapWithKeys(fn ($s) => [$s->value => (int) ($byStatus[$s->value] ?? 0)]),
+                'pending_confirmation' => Appointment::where('status', AppointmentStatus::PendingConfirmation->value)->where('starts_at', '>', now())->count(),
+                'reschedule_requests_open' => RescheduleRequest::where('status', RescheduleStatus::Pending->value)->count(),
+                'doctors_published' => DoctorProfile::visible()->count(),
+                'doctors_awaiting_review' => DoctorProfile::where('verification_status', VerificationStatus::PendingReview->value)->count(),
+            ],
+            'rentals' => [
+                'new_enquiries' => RentalEnquiry::where('status', EnquiryStatus::New->value)->count(),
+                'follow_ups_due' => RentalEnquiry::whereIn('status', collect(EnquiryStatus::cases())->filter->isOpen()->map->value->all())->where('next_follow_up_at', '<=', now())->count(),
+                'active_holds' => ClinicReservation::effective()->count(),
+                'tenancies_ending_30_days' => ClinicAllocation::occupying()->where('starts_on', '<=', $today)
+                    ->whereRaw('COALESCE(effective_end, ends_on) > ?', [$today])->whereRaw('COALESCE(effective_end, ends_on) <= ?', [$soon])->count(),
+            ],
+            'people' => [
+                'patients' => UserRole::where('role', 'patient')->count(),
+                'staff' => UserRole::whereIn('role', ['admin', 'receptionist'])->distinct()->count('user_id'),
+            ],
+            'content' => ['testimonials_published' => Testimonial::where('is_published', true)->count()],
+        ]]);
+    }
+}
