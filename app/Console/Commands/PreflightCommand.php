@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Console\Concerns\WritesReport;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
@@ -15,7 +16,9 @@ use Illuminate\Support\Facades\DB;
  */
 class PreflightCommand extends Command
 {
-    protected $signature = 'uhc:preflight';
+    use WritesReport;
+
+    protected $signature = 'uhc:preflight {--stderr : Print the report to the error stream (for panels that hide normal output)}';
 
     protected $description = 'Check this environment against the production checklist (read-only)';
 
@@ -61,8 +64,8 @@ class PreflightCommand extends Command
         }
         $this->check('Private files are not web-served', ! is_dir(public_path('storage/clinic-images')) && ! is_dir(public_path('storage/prescriptions')), 'Clinic photos and prescriptions must live in storage/app/private only.');
 
-        $this->newLine();
-        $this->line($this->failed === 0 ? '<info>All required checks passed.</info>' : "<error>{$this->failed} required check(s) failed.</error>");
+        $this->say();
+        $this->say($this->failed === 0 ? 'All required checks passed.' : "{$this->failed} required check(s) failed.", $this->failed === 0 ? 'info' : 'error');
 
         return $this->failed === 0 ? self::SUCCESS : self::FAILURE;
     }
@@ -70,17 +73,17 @@ class PreflightCommand extends Command
     private function check(string $label, bool $ok, string $fix, bool $warn = false): void
     {
         if ($ok) {
-            $this->line("  <info>PASS</info>  {$label}");
+            $this->say("  <info>PASS</info>  {$label}");
 
             return;
         }
         if ($warn) {
-            $this->line("  <comment>WARN</comment>  {$label}: {$fix}");
+            $this->say("  <comment>WARN</comment>  {$label}: {$fix}");
 
             return;
         }
         $this->failed++;
-        $this->line("  <error>FAIL</error>  {$label}: {$fix}");
+        $this->say("  <error>FAIL</error>  {$label}: {$fix}");
     }
 
     private function pendingMigrations(): int
