@@ -6,6 +6,7 @@ use App\Http\Middleware\AssignRequestId;
 use App\Http\Middleware\EnsureMfaEnrolled;
 use App\Http\Middleware\EnsureRole;
 use App\Http\Middleware\EnsureUserIsActive;
+use App\Http\Middleware\SecurityHeaders;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -23,6 +24,8 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware) {
         // First, so even early errors carry a correlation id.
         $middleware->prepend(AssignRequestId::class);
+        // Defensive response headers on everything the backend sends.
+        $middleware->append(SecurityHeaders::class);
 
         // Sanctum SPA (cookie) authentication for requests coming from the Next.js frontend.
         $middleware->statefulApi();

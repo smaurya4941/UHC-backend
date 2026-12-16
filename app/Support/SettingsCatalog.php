@@ -47,6 +47,7 @@ class SettingsCatalog
                 'help' => 'One reminder is sent for each number of days.',
                 'rules' => ['required', 'array', 'min:1', 'max:5'], 'item' => ['integer', 'between:1,365'],
             ],
+            'retention.notification_days' => self::int('Data retention', 'Keep notifications for (days)', 'Older in-app notifications and their delivery records are deleted every night. The audit log is never deleted.', 30, 1825),
             'site.contact_phone' => self::text('Contact details', 'Phone number', 5, 30),
             'site.contact_email' => ['group' => 'Contact details', 'label' => 'Email address', 'type' => 'text', 'help' => null, 'rules' => ['required', 'string', 'email:rfc', 'max:120']],
             'site.address' => self::text('Contact details', 'Address', 5, 200),
@@ -56,7 +57,7 @@ class SettingsCatalog
     /** Group order for the screen. */
     public static function groups(): array
     {
-        return ['Booking', 'Video consultation', 'Prescriptions', 'Doctors', 'Rent a Clinic', 'Contact details', 'Legal versions'];
+        return ['Booking', 'Video consultation', 'Prescriptions', 'Doctors', 'Rent a Clinic', 'Data retention', 'Contact details', 'Legal versions'];
     }
 
     /** Describes one key; unknown-to-catalog keys (the legal versions) are read-only. */

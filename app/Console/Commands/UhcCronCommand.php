@@ -33,6 +33,7 @@ class UhcCronCommand extends Command
     /** Jobs that run once a day, at or after this time (app time zone, UTC). */
     public const DAILY = [
         'uhc:notify-rental-expiries' => '03:30',
+        'uhc:purge-old-data' => '04:00',
     ];
 
     protected $signature = 'uhc:cron

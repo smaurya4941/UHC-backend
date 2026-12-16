@@ -74,6 +74,9 @@ return [
         // Version of the contact-consent text shown on the public rental form.
         'legal.rental_contact_consent_version' => 'v1',
 
+        // Phase 10: how long delivered notifications are kept (the audit log is never purged).
+        'retention.notification_days' => 180,
+
         'site.contact_phone' => '+91 99999 18600',
         'site.contact_email' => 'Unifiedhealthclinics@gmail.com',
         'site.address' => 'C-02, DLF Alameda Central, Sector 73, Gurugram',
