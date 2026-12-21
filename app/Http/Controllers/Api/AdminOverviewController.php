@@ -8,7 +8,9 @@ use App\Enums\RescheduleStatus;
 use App\Enums\VerificationStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Appointment;
+use App\Enums\ContactMessageStatus;
 use App\Models\ClinicAllocation;
+use App\Models\ContactMessage;
 use App\Models\ClinicReservation;
 use App\Models\DoctorProfile;
 use App\Models\RentalEnquiry;
@@ -54,6 +56,7 @@ class AdminOverviewController extends Controller
                 'patients' => UserRole::where('role', 'patient')->count(),
                 'staff' => UserRole::whereIn('role', ['admin', 'receptionist'])->distinct()->count('user_id'),
             ],
+            'contact' => ['new_messages' => ContactMessage::where('status', ContactMessageStatus::New->value)->count()],
             'content' => ['testimonials_published' => Testimonial::where('is_published', true)->count()],
         ]]);
     }

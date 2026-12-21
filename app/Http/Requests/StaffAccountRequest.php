@@ -19,7 +19,12 @@ class StaffAccountRequest extends FormRequest
             return ['token' => 'required|string|size:64', 'password' => ['required', 'confirmed', Password::min(8)->mixedCase()->numbers()]];
         }
 
+        // Simplified onboarding (UHC_DOCTOR_VERIFICATION off): the admin sets the doctor's password and gives it to them
+        // directly; no invitation email is sent.
+        $adminSetsPassword = $this->routeIs('admin.onboard') && ! config('uhc.doctor_verification');
+
         return [
+            'password' => $adminSetsPassword ? ['required', 'confirmed', Password::min(8)->mixedCase()->numbers()] : 'prohibited',
             'name' => 'required|string|max:150', 'email' => 'required|email|max:254|unique:users,email', 'phone' => 'nullable|regex:/^\+91\d{10}$/',
             'specializations' => 'array', 'specializations.*' => 'distinct|exists:specializations,id,active,1',
             'roles' => ($this->routeIs('admin.onboard') ? 'prohibited' : 'required').'|array|min:1', 'roles.*' => 'distinct|in:admin,receptionist',

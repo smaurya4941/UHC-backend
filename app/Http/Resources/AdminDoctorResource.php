@@ -8,7 +8,7 @@ class AdminDoctorResource extends OwnDoctorResource
 {
     protected function actions(): array
     {
-        return ['verify', 'reject', 'revoke', 'publish', 'unpublish', 'location', 'specializations', 'schedule', 'approve_photo', 'download'];
+        return ['edit', 'upload', 'verify', 'reject', 'revoke', 'publish', 'unpublish', 'location', 'specializations', 'schedule', 'approve_photo', 'download'];
     }
 
     public function toArray($request): array

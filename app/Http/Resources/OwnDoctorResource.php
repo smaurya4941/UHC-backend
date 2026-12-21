@@ -29,7 +29,7 @@ class OwnDoctorResource extends JsonResource
 
         return [...(new PublicDoctorResource($this->resource))->resolve($request), 'version' => (int) $this->version, 'account_status' => $this->user->status->value,
             'registration_number' => $this->registration_number, 'council' => $this->council, 'verification_status' => $this->verification_status, 'published' => (bool) $this->published_at, 'review_reason' => $this->review_reason,
-            'photo_pending' => (bool) $this->photo_key && ! $this->photo_approved,
+            'photo_pending' => (bool) $this->photo_key && ! $this->photo_approved, 'has_photo' => (bool) $this->photo_key,
             'specialization_ids' => $this->specializations->pluck('id')->map(fn ($id) => (string) $id), 'language_ids' => $this->languages->pluck('id')->map(fn ($id) => (string) $id),
             'room_id' => $this->consultation_room_id ? (string) $this->consultation_room_id : null,
             'location' => $this->room?->name,

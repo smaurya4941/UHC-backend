@@ -10,8 +10,6 @@ use App\Http\Controllers\Api\Rentals\TenantController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('can:rentals.manage')->group(function () {
-        Route::post('/enquiries/{enquiry:id}/transition', [EnquiryController::class, 'transition'])->whereNumber('enquiry');
-        Route::post('/enquiries/{enquiry:id}/notes', [EnquiryController::class, 'note'])->whereNumber('enquiry');
         Route::patch('/enquiries/{enquiry:id}/follow-up', [EnquiryController::class, 'followUp'])->whereNumber('enquiry');
         Route::post('/enquiries/{enquiry:id}/visits', [EnquiryController::class, 'scheduleVisit'])->whereNumber('enquiry');
         Route::get('/visits', [EnquiryController::class, 'visits']);

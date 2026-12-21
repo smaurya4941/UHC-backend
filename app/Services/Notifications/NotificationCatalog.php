@@ -29,6 +29,7 @@ class NotificationCatalog
         'payment.reversed' => ['Payment entry reversed', 'The payment entry for appointment {ref} was reversed.'],
         'payment.refunded' => ['Payment refunded', 'The payment for appointment {ref} was refunded.'],
         'enquiry.new' => ['New rental enquiry', 'A new rental enquiry ({ref}) needs a first reply.'],
+        'contact.message_received' => ['New contact message', 'A new contact-us message ({ref}) is waiting for a reply.'],
         'rental.expiry_reminder' => ['Tenancy ending soon', 'A tenancy ({ref}) is ending soon.'],
     ];
 
@@ -43,6 +44,9 @@ class NotificationCatalog
     /** In-app path for the recipient: depends on who they are, not on the event. */
     public static function link(string $event, ?string $ref, bool $isPatient, bool $isDoctor, bool $isAdmin, ?string $subject): ?string
     {
+        if (str_starts_with($event, 'contact.')) {
+            return '/admin/contact';
+        }
         if (str_starts_with($event, 'enquiry.') || str_starts_with($event, 'rental.')) {
             return str_starts_with($event, 'enquiry.') ? '/admin/enquiries' : '/admin/allocations';
         }

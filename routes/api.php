@@ -3,7 +3,9 @@
 use App\Http\Controllers\Api\AppointmentController;
 use App\Http\Controllers\Api\MeetingLinkController;
 use App\Http\Controllers\Api\NotificationController;
+use App\Http\Controllers\Api\PatientAdminController;
 use App\Http\Controllers\Api\PaymentController;
+use App\Http\Controllers\Api\ContactMessageController;
 use App\Http\Controllers\Api\PrescriptionController;
 use App\Http\Controllers\Api\Auth\ChangeEmailController;
 use App\Http\Controllers\Api\Auth\EmailVerificationController;
@@ -62,6 +64,7 @@ Route::middleware('throttle:public-read')->group(function () {
     Route::get('/{catalog}', [DoctorAdministrationController::class, 'catalog'])->whereIn('catalog', ['languages', 'specializations']);
 });
 Route::post('/rental-enquiries', [PublicClinicController::class, 'enquire'])->middleware('throttle:rental-enquiry')->name('rental-enquiries.store');
+Route::post('/contact-messages', [ContactMessageController::class, 'store'])->middleware('throttle:contact-message')->name('contact-messages.store');
 Route::post('/auth/set-password', [DoctorAdministrationController::class, 'accept'])->middleware('throttle:auth')->name('invitation.accept');
 
 // ---------------------------------------------------------------- auth (guest)
@@ -115,8 +118,14 @@ Route::middleware(['auth:sanctum', 'active', 'mfa', 'throttle:api', 'cache.heade
         Route::get('/doctors', [DoctorController::class, 'index'])->name('admin.doctors');
         Route::post('/doctors', [DoctorAdministrationController::class, 'create'])->name('admin.onboard');
         Route::get('/doctors/{doctor}', [DoctorController::class, 'admin']);
-        Route::post('/doctors/{doctor}/{action}', [DoctorController::class, 'change'])->whereIn('action', ['verify', 'reject', 'revoke', 'approve_photo', 'publish', 'unpublish', 'location', 'specializations']);
+        // One route for every admin doctor action (two routes with the same method and URI would replace each other).
+        // edit/upload added 21 Dec 2026: doctors no longer edit their own profile in the app, the admin fills it in.
+        Route::post('/doctors/{doctor}/{action}', [DoctorController::class, 'change'])
+            ->whereIn('action', ['verify', 'reject', 'revoke', 'approve_photo', 'publish', 'unpublish', 'location', 'specializations', 'edit', 'upload'])
+            ->middleware('throttle:20,1');
         Route::get('/doctors/{doctor}/documents/{file}', [DoctorController::class, 'download']);
+        // The admin sets the doctor's sign-in password (no invitation email in the simplified onboarding).
+        Route::post('/doctors/{doctor}/password', [DoctorAdministrationController::class, 'password'])->middleware(['can:users.manage', 'throttle:auth']);
         Route::get('/reference/{catalog}', [DoctorAdministrationController::class, 'catalog'])->whereIn('catalog', ['rooms', 'specializations'])->name('admin.catalog');
         Route::post('/specializations', [DoctorAdministrationController::class, 'specialization']);
         Route::put('/specializations/{specialization}', [DoctorAdministrationController::class, 'specialization']);
@@ -126,7 +135,10 @@ Route::middleware(['auth:sanctum', 'active', 'mfa', 'throttle:api', 'cache.heade
         Route::get('/users', [DoctorAdministrationController::class, 'users']);
         Route::post('/users', [DoctorAdministrationController::class, 'create']);
         Route::patch('/users/{user}', [DoctorAdministrationController::class, 'update']);
-        Route::get('/patients', [DoctorAdministrationController::class, 'users'])->name('admin.patients');
+        // Patient records (21 Dec 2026): registered and assisted patients; identity and contact only, never clinical content.
+        Route::get('/patients', [PatientAdminController::class, 'index'])->name('admin.patients');
+        Route::get('/patients/{patient}', [PatientAdminController::class, 'show'])->whereNumber('patient');
+        Route::patch('/patients/{patient}', [PatientAdminController::class, 'update'])->whereNumber('patient');
     });
 
     // ------------------------------------------------------------ Phase 7: appointments
@@ -151,6 +163,7 @@ Route::middleware(['auth:sanctum', 'active', 'mfa', 'throttle:api', 'cache.heade
     // Prescriptions: clinical, patient + assigned doctor only.
     Route::get('/appointments/{reference}/prescriptions', [PrescriptionController::class, 'index']);
     Route::post('/appointments/{reference}/prescriptions', [PrescriptionController::class, 'store'])->middleware('throttle:20,1');
+    Route::post('/appointments/{reference}/prescriptions/written', [PrescriptionController::class, 'write'])->middleware('throttle:20,1');
     Route::get('/prescriptions', [PrescriptionController::class, 'mine'])->middleware('can:appointments.view_own');
     Route::get('/prescriptions/{id}/download', [PrescriptionController::class, 'download'])->whereNumber('id')->middleware('throttle:60,1');
     // Manual payments (Idempotency-Key required on every POST).
@@ -169,7 +182,7 @@ Route::middleware(['auth:sanctum', 'active', 'mfa', 'throttle:api', 'cache.heade
 });
 
 // ---------------------------------------------------------------- Phase 9: Rent a Clinic (admin)
-// inventory.manage: buildings, floors, clinics, facilities, photos, maintenance. rentals.manage: read-only enquiry list (full workflow: routes/rentals_full.php).
+// inventory.manage: buildings, floors, clinics, facilities, photos, maintenance. rentals.manage: enquiry list, status and notes (rest of the workflow: routes/rentals_full.php).
 // Both are admin-only (receptionists have no rental access). Bad ids are 404 via whereNumber / model binding.
 Route::middleware(['auth:sanctum', 'active', 'mfa', 'throttle:api', 'cache.headers:private;no_store'])->prefix('admin')->group(function () {
     Route::middleware('can:inventory.manage')->group(function () {
@@ -207,16 +220,23 @@ Route::middleware(['auth:sanctum', 'active', 'mfa', 'throttle:api', 'cache.heade
     Route::middleware('can:rentals.manage')->group(function () {
         Route::get('/enquiries', [EnquiryController::class, 'index']);
         Route::get('/enquiries/{enquiry:id}', [EnquiryController::class, 'show'])->whereNumber('enquiry');
+        // Simple handling (21 Dec 2026): the admin moves the status and keeps private notes after contacting the doctor.
+        Route::post('/enquiries/{enquiry:id}/transition', [EnquiryController::class, 'transition'])->whereNumber('enquiry');
+        Route::post('/enquiries/{enquiry:id}/notes', [EnquiryController::class, 'note'])->whereNumber('enquiry');
     });
 
-    // Simplified rental process: admins only read the enquiries doctors submit. The rest of the rental workflow
-    // (transitions, notes, visits, tenants, holds, tenancies) lives in routes/rentals_full.php and is OFF unless
-    // UHC_RENTALS_FULL=true. Nothing was deleted; flip the flag to bring it back.
+    // Simplified rental process: admins read the enquiries doctors submit, move their status and keep notes. The rest
+    // of the rental workflow (follow-up, visits, tenants, holds, tenancies) lives in routes/rentals_full.php and is OFF
+    // unless UHC_RENTALS_FULL=true. Nothing was deleted; flip the flag to bring it back.
     if (config('uhc.rentals_full')) {
         require __DIR__.'/rentals_full.php';
     }
 
     Route::get('/overview', AdminOverviewController::class)->middleware('can:doctors.manage');
+    Route::middleware('can:contact.manage')->group(function () {
+        Route::get('/contact-messages', [ContactMessageController::class, 'index']);
+        Route::patch('/contact-messages/{id}', [ContactMessageController::class, 'update'])->whereNumber('id');
+    });
     Route::middleware('can:settings.manage')->prefix('settings')->group(function () {
         Route::get('/', [SettingsAdminController::class, 'index']);
         Route::patch('/', [SettingsAdminController::class, 'update']);

@@ -44,6 +44,7 @@ enum Permission: string
     case UsersManage = 'users.manage';                               // P-37, P-38
     case SettingsManage = 'settings.manage';                         // P-39
     case AuditView = 'audit.view';                                   // P-40
+    case ContactManage = 'contact.manage';                           // contact-us messages (21 Dec 2026)
 
     /** @return list<string> */
     public static function values(): array

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Exceptions\ApiException;
 use App\Http\Requests\Consultation\UploadPrescriptionRequest;
+use App\Http\Requests\Consultation\WritePrescriptionRequest;
 use App\Models\Appointment;
 use App\Models\PatientProfile;
 use App\Models\Prescription;
@@ -62,6 +63,15 @@ class PrescriptionController
         return response()->json(['data' => $this->shape($p->load('uploader'))], 201);
     }
 
+    /** POST /appointments/{reference}/prescriptions/written: the assigned doctor writes the prescription in the app. */
+    public function write(WritePrescriptionRequest $r, string $reference): JsonResponse
+    {
+        $a = $this->lookup->forUser($r->user(), $reference);
+        $p = $this->prescriptions->write($r->user(), $a, $r->validated());
+
+        return response()->json(['data' => $this->shape($p->load('uploader'))], 201)->header('Cache-Control', 'no-store, private');
+    }
+
     public function download(Request $r, int $id): BinaryFileResponse
     {
         $p = Prescription::find($id);
@@ -87,11 +97,17 @@ class PrescriptionController
         }
     }
 
-    /** @return array<string, mixed> */
+    /**
+     * Only ever sent to the owning patient and the assigned doctor. Written versions carry their content
+     * (the clinical text the doctor wrote); file versions carry the file metadata and are downloaded separately.
+     *
+     * @return array<string, mixed>
+     */
     private function shape(Prescription $p): array
     {
         return [
-            'id' => (string) $p->id, 'version' => $p->version, 'mime' => $p->mime, 'size_bytes' => $p->size_bytes,
+            'id' => (string) $p->id, 'version' => $p->version, 'format' => $p->format->value,
+            'mime' => $p->mime, 'size_bytes' => $p->size_bytes, 'content' => $p->isWritten() ? $p->content : null,
             'superseded' => $p->superseded_at !== null, 'correction_reason' => $p->correction_reason,
             'uploaded_by' => $p->uploader?->name, 'uploaded_at' => $p->created_at->toIso8601String(),
         ];

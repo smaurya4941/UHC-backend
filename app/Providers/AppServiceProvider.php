@@ -69,6 +69,8 @@ class AppServiceProvider extends ServiceProvider
         // Guests sending rental enquiries: a burst limit per IP on every request. The hourly cap (FR-ENQ-014) counts only
         // accepted enquiries and lives in PublicClinicController::enquire.
         RateLimiter::for('rental-enquiry', fn (Request $request) => Limit::perMinute(30)->by($request->ip()));
+        // Contact-us form: same idea (burst per IP here, hourly cap of accepted messages in ContactMessageController::store).
+        RateLimiter::for('contact-message', fn (Request $request) => Limit::perMinute(10)->by($request->ip()));
 
         // Every signed-in request, per account (the guest case never reaches here). Generous: it only stops runaway scripts.
         RateLimiter::for('api', fn (Request $request) => Limit::perMinute(240)->by('user:'.($request->user()?->id ?: $request->ip())));

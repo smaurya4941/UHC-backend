@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Enums\Role;
 use App\Http\Requests\StaffAccountRequest;
 use App\Models\ConsultationRoom;
+use App\Models\DoctorProfile;
 use App\Models\Language;
 use App\Models\Specialization;
 use App\Models\User;
@@ -13,6 +14,7 @@ use App\Services\Doctors\ManageAccounts;
 use App\Services\Doctors\SaveSpecialization;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rules\Password;
 
 class DoctorAdministrationController
 {
@@ -22,7 +24,16 @@ class DoctorAdministrationController
         $data = $r->validated();
         $u = $service->create($data, $doctor);
 
-        return response()->json(['data' => ['id' => (string) $u->id, 'allowed_actions' => ['resend']]], 201);
+        return response()->json(['data' => ['id' => (string) $u->id, 'slug' => DoctorProfile::where('user_id', $u->id)->value('slug'), 'allowed_actions' => isset($data['password']) ? [] : ['resend']]], 201);
+    }
+
+    /** POST /admin/doctors/{doctor}/password: the admin sets a new sign-in password for the doctor. */
+    public function password(Request $r, DoctorProfile $doctor, ManageAccounts $service)
+    {
+        $data = $r->validate(['password' => ['required', 'confirmed', Password::min(8)->mixedCase()->numbers()]]);
+        $service->setPassword($r->user(), $doctor->user, $data['password']);
+
+        return response()->noContent();
     }
 
     public function accept(StaffAccountRequest $r, ManageAccounts $service)

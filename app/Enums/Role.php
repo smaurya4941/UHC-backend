@@ -85,6 +85,7 @@ enum Role: string
                 Permission::UsersManage,
                 Permission::SettingsManage,
                 Permission::AuditView,
+                Permission::ContactManage,
             ],
         };
     }

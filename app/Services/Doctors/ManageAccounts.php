@@ -33,7 +33,7 @@ class ManageAccounts
     {
         return DB::transaction(function () use ($data, $doctor) {
             try {
-                $u = User::create(['name' => $data['name'], 'email' => $data['email'], 'phone' => $data['phone'] ?? null, 'password' => Str::random(64)]);
+                $u = User::create(['name' => $data['name'], 'email' => $data['email'], 'phone' => $data['phone'] ?? null, 'password' => $data['password'] ?? Str::random(64)]);
             } catch (UniqueConstraintViolationException) {
                 throw ValidationException::withMessages(['email' => 'This email is already in use.']);
             }
@@ -46,10 +46,34 @@ class ManageAccounts
                 $d->specializations()->sync($data['specializations'] ?? []);
                 Audit::record('doctor.onboarded', $d);
             }
-            $this->invite($u);
+            if (isset($data['password'])) {
+                // Simplified onboarding: the admin knows this person and sets the password; nothing is emailed,
+                // so the email address counts as confirmed by the admin.
+                $u->forceFill(['email_verified_at' => now()])->save();
+                Audit::record('user.created_with_password', $u);
+            } else {
+                $this->invite($u);
+            }
             Audit::record('user.roles_assigned', $u, after: ['roles' => array_column($u->roles(), 'value')]);
 
             return $u;
+        });
+    }
+
+    /**
+     * The admin sets a new password for a doctor (simplified onboarding: there is no invitation or reset email in the
+     * admin flow). Any pending invitation is dropped and every session of that user is signed out. Audited, never logged.
+     */
+    public function setPassword(User $actor, User $u, string $password): void
+    {
+        if ($actor->is($u)) {
+            throw new ApiException(409, 'SELF_PASSWORD', 'Change your own password on My account.');
+        }
+        DB::transaction(function () use ($u, $password) {
+            $u->forceFill(['password' => $password, 'remember_token' => Str::random(60), 'email_verified_at' => $u->email_verified_at ?? now()])->save();
+            DB::table('account_invitations')->where('user_id', $u->id)->delete();
+            DB::table('sessions')->where('user_id', $u->id)->delete();
+            Audit::record('user.password_set_by_admin', $u);
         });
     }
 

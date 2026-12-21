@@ -72,6 +72,8 @@ return [
         'prescription.max_upload_kb' => 5120,
 
         'rental.enquiry_rate_per_hour' => 5,
+        // Contact-us form: accepted messages per visitor IP per hour (spam guard).
+        'contact.message_rate_per_hour' => 5,
         // A reservation is a short hold while the offline agreement is prepared (D02-12).
         'rental.reservation_hold_hours' => 48,
         // Shortest tenancy an allocation may record (FR-ALL-015).

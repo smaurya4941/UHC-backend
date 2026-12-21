@@ -40,6 +40,7 @@ class SettingsCatalog
                 'rules' => ['required', 'array', 'min:1', 'max:10'], 'item' => ['integer', 'between:5,120'],
             ],
             'rental.enquiry_rate_per_hour' => self::int('Rent a Clinic', 'Public enquiries per visitor per hour', null, 1, 100),
+            'contact.message_rate_per_hour' => self::int('Contact details', 'Contact-us messages per visitor per hour', null, 1, 100),
             'rental.reservation_hold_hours' => self::int('Rent a Clinic', 'Clinic hold lasts (hours)', null, 1, 336),
             'rental.min_term_months' => self::int('Rent a Clinic', 'Shortest tenancy (months)', null, 1, 60),
             'rental.expiry_reminder_days' => [

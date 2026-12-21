@@ -9,7 +9,9 @@ class DoctorProfilePolicy
 {
     public function publicationBlock(DoctorProfile $d): ?string
     {
-        if (! $d->user->isActive() || ! $d->user->hasVerifiedEmail() || ! $d->user->hasRole('doctor')) {
+        // With the simplified onboarding the admin creates the account with a password, so no email confirmation is needed.
+        $emailOk = ! config('uhc.doctor_verification') || $d->user->hasVerifiedEmail();
+        if (! $d->user->isActive() || ! $emailOk || ! $d->user->hasRole('doctor')) {
             return 'ACCOUNT_INELIGIBLE';
         }
         $strict = config('uhc.doctor_verification');
@@ -40,7 +42,9 @@ class DoctorProfilePolicy
             return $own || $actor->isAdmin() ? null : 'FORBIDDEN';
         }
         if (in_array($action, ['edit', 'submit', 'upload'], true)) {
-            if (! $own) {
+            // The admin maintains the doctor's profile (details, fees, photo) on the doctor's behalf; only the
+            // doctor can submit their own credentials for review (full verification workflow only).
+            if (! $own && ! ($actor->isAdmin() && $action !== 'submit')) {
                 return 'FORBIDDEN';
             }
             if (config('uhc.doctor_verification') && $d->verification_status->value === 'pending_review') {
