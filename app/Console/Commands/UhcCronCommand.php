@@ -24,17 +24,31 @@ class UhcCronCommand extends Command
     /** Jobs that run on every tick. */
     public const EVERY_MINUTE = [
         'uhc:expire-bookings',
-        'uhc:expire-clinic-reservations',
-        'uhc:reconcile-clinic-allocations',
         'uhc:dispatch-notifications',
         'uhc:alert-missing-meeting-links',
     ];
 
     /** Jobs that run once a day, at or after this time (app time zone, UTC). */
     public const DAILY = [
-        'uhc:notify-rental-expiries' => '03:30',
         'uhc:purge-old-data' => '04:00',
     ];
+
+    /** Hold/tenancy jobs. Only scheduled when the full rental workflow is on (UHC_RENTALS_FULL); commands stay in the code. */
+    public const RENTAL_EVERY_MINUTE = ['uhc:expire-clinic-reservations', 'uhc:reconcile-clinic-allocations'];
+
+    public const RENTAL_DAILY = ['uhc:notify-rental-expiries' => '03:30'];
+
+    /** @return list<string> */
+    public static function everyMinute(): array
+    {
+        return config('uhc.rentals_full') ? [...self::EVERY_MINUTE, ...self::RENTAL_EVERY_MINUTE] : self::EVERY_MINUTE;
+    }
+
+    /** @return array<string, string> */
+    public static function daily(): array
+    {
+        return config('uhc.rentals_full') ? [...self::DAILY, ...self::RENTAL_DAILY] : self::DAILY;
+    }
 
     protected $signature = 'uhc:cron
         {--skip-queue : Do not process queued jobs (use when a real queue worker is running)}
@@ -54,12 +68,12 @@ class UhcCronCommand extends Command
 
         $failed = 0;
         try {
-            foreach (self::EVERY_MINUTE as $command) {
+            foreach (self::everyMinute() as $command) {
                 $failed += $this->runJob($command) ? 0 : 1;
             }
 
             $now = now();
-            foreach (self::DAILY as $command => $at) {
+            foreach (self::daily() as $command => $at) {
                 // Cache::add succeeds once per day, so the daily job runs on the first tick at or after its time.
                 if ($now->format('H:i') >= $at && Cache::add('uhc:cron:daily:'.$command.':'.$now->toDateString(), true, now()->addDays(2))) {
                     $failed += $this->runJob($command) ? 0 : 1;

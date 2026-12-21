@@ -41,7 +41,8 @@ class ManageAccounts
                 $u->assignRole(Role::from($role));
             }
             if ($doctor) {
-                $d = DoctorProfile::create(['user_id' => $u->id, 'legal_name' => $u->name, 'slug' => (Str::slug($u->name) ?: 'doctor').'-'.$u->id]);
+                $d = DoctorProfile::create(['user_id' => $u->id, 'legal_name' => $u->name, 'slug' => (Str::slug($u->name) ?: 'doctor').'-'.$u->id]
+                    + (config('uhc.doctor_verification') ? [] : ['verification_status' => 'verified']));
                 $d->specializations()->sync($data['specializations'] ?? []);
                 Audit::record('doctor.onboarded', $d);
             }

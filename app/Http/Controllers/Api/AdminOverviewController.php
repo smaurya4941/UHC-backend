@@ -40,14 +40,15 @@ class AdminOverviewController extends Controller
                 'pending_confirmation' => Appointment::where('status', AppointmentStatus::PendingConfirmation->value)->where('starts_at', '>', now())->count(),
                 'reschedule_requests_open' => RescheduleRequest::where('status', RescheduleStatus::Pending->value)->count(),
                 'doctors_published' => DoctorProfile::visible()->count(),
-                'doctors_awaiting_review' => DoctorProfile::where('verification_status', VerificationStatus::PendingReview->value)->count(),
+                // Simplified onboarding: "awaiting review" means doctors the admin has not published yet.
+                'doctors_awaiting_review' => config('uhc.doctor_verification')
+                    ? DoctorProfile::where('verification_status', VerificationStatus::PendingReview->value)->count()
+                    : DoctorProfile::whereNull('published_at')->whereHas('user', fn ($u) => $u->where('status', 'active'))->count(),
             ],
+            // Simplified rental process: only the enquiry count. Hold/tenancy/follow-up counts are added by fullRentalCounts().
             'rentals' => [
                 'new_enquiries' => RentalEnquiry::where('status', EnquiryStatus::New->value)->count(),
-                'follow_ups_due' => RentalEnquiry::whereIn('status', collect(EnquiryStatus::cases())->filter->isOpen()->map->value->all())->where('next_follow_up_at', '<=', now())->count(),
-                'active_holds' => ClinicReservation::effective()->count(),
-                'tenancies_ending_30_days' => ClinicAllocation::occupying()->where('starts_on', '<=', $today)
-                    ->whereRaw('COALESCE(effective_end, ends_on) > ?', [$today])->whereRaw('COALESCE(effective_end, ends_on) <= ?', [$soon])->count(),
+                ...(config('uhc.rentals_full') ? $this->fullRentalCounts($today, $soon) : []),
             ],
             'people' => [
                 'patients' => UserRole::where('role', 'patient')->count(),
@@ -55,5 +56,16 @@ class AdminOverviewController extends Controller
             ],
             'content' => ['testimonials_published' => Testimonial::where('is_published', true)->count()],
         ]]);
+    }
+
+    /** Archived with the full rental workflow (UHC_RENTALS_FULL=true). @return array<string, int> */
+    private function fullRentalCounts(string $today, string $soon): array
+    {
+        return [
+            'follow_ups_due' => RentalEnquiry::whereIn('status', collect(EnquiryStatus::cases())->filter->isOpen()->map->value->all())->where('next_follow_up_at', '<=', now())->count(),
+            'active_holds' => ClinicReservation::effective()->count(),
+            'tenancies_ending_30_days' => ClinicAllocation::occupying()->where('starts_on', '<=', $today)
+                ->whereRaw('COALESCE(effective_end, ends_on) > ?', [$today])->whereRaw('COALESCE(effective_end, ends_on) <= ?', [$soon])->count(),
+        ];
     }
 }

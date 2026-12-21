@@ -12,10 +12,11 @@ class DoctorProfilePolicy
         if (! $d->user->isActive() || ! $d->user->hasVerifiedEmail() || ! $d->user->hasRole('doctor')) {
             return 'ACCOUNT_INELIGIBLE';
         }
-        if ($d->verification_status->value !== 'verified') {
+        $strict = config('uhc.doctor_verification');
+        if ($strict && $d->verification_status->value !== 'verified') {
             return 'DOCTOR_NOT_VERIFIED';
         }
-        if (! $d->photo_approved || ! $d->photo_key || ! $d->biography || ! $d->specializations()->where('active', true)->exists()) {
+        if (($strict && ! $d->photo_approved) || ! $d->photo_key || ! $d->biography || ! $d->specializations()->where('active', true)->exists()) {
             return 'PROFILE_INCOMPLETE';
         }
         if (! $d->services()->where('enabled', true)->exists()) {
@@ -31,6 +32,10 @@ class DoctorProfilePolicy
     public function block(User $actor, DoctorProfile $d, string $action): ?string
     {
         $own = $actor->id === $d->user_id && $actor->hasRole('doctor');
+        // Simplified onboarding: the review actions and the submit step do not exist.
+        if (! config('uhc.doctor_verification') && in_array($action, ['submit', 'verify', 'reject', 'revoke', 'approve_photo'], true)) {
+            return 'FORBIDDEN';
+        }
         if ($action === 'schedule') {
             return $own || $actor->isAdmin() ? null : 'FORBIDDEN';
         }
@@ -38,7 +43,7 @@ class DoctorProfilePolicy
             if (! $own) {
                 return 'FORBIDDEN';
             }
-            if ($d->verification_status->value === 'pending_review') {
+            if (config('uhc.doctor_verification') && $d->verification_status->value === 'pending_review') {
                 return 'UNDER_REVIEW';
             }
             if ($action === 'submit' && ! in_array($d->verification_status->value, ['draft', 'rejected', 'revoked'])) {

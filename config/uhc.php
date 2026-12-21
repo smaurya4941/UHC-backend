@@ -12,6 +12,13 @@
 
 return [
 
+    // Simplified Rent a Clinic: only public enquiry form + admin enquiry list. true restores the full workflow routes.
+    'rentals_full' => (bool) env('UHC_RENTALS_FULL', false),
+
+    // Simplified doctor onboarding: admin creates and publishes doctors by hand; no credential review, documents or
+    // photo approval. true restores the full verification workflow (all code is still in place).
+    'doctor_verification' => (bool) env('UHC_DOCTOR_VERIFICATION', false),
+
     'frontend_url' => rtrim(env('FRONTEND_URL', 'http://localhost:3000'), '/'),
 
     'patient_email_verification_required' => (bool) env('PATIENT_EMAIL_VERIFICATION_REQUIRED', false),

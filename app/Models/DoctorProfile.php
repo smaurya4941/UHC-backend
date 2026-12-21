@@ -63,7 +63,14 @@ class DoctorProfile extends Model
 
     public function scopeVisible(Builder $query): Builder
     {
-        return $query->whereNotNull('published_at')->where('verification_status', 'verified')->where('photo_approved', true)
+        // Simplified onboarding (UHC_DOCTOR_VERIFICATION off): the admin's publish is the approval. Revoked stays hidden.
+        if (config('uhc.doctor_verification')) {
+            $query->where('verification_status', 'verified')->where('photo_approved', true);
+        } else {
+            $query->where('verification_status', '!=', 'revoked');
+        }
+
+        return $query->whereNotNull('published_at')
             ->whereNotNull('photo_key')->whereNotNull('biography')->where('biography', '!=', '')
             ->where(fn ($q) => $q->whereDoesntHave('services', fn ($s) => $s->where(['enabled' => true, 'mode' => 'in_clinic']))
                 ->orWhereHas('room', fn ($room) => $room->where('active', true)))

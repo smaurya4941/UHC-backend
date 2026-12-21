@@ -28,8 +28,16 @@ class DoctorAvailability
     public function assertActive(DoctorProfile $doctor): void
     {
         $doctor->load('user');
-        if (! $doctor->user->isActive() || $doctor->verification_status !== VerificationStatus::Verified) {
+        if (! $doctor->user->isActive() || $this->verificationBlocks($doctor)) {
             throw new ApiException(409, 'DOCTOR_UNAVAILABLE', 'This doctor cannot take appointments right now.');
         }
+    }
+
+    /** With the simplified onboarding only a revoked (legacy) doctor is blocked; otherwise the doctor must be verified. */
+    private function verificationBlocks(DoctorProfile $doctor): bool
+    {
+        return config('uhc.doctor_verification')
+            ? $doctor->verification_status !== VerificationStatus::Verified
+            : $doctor->verification_status === VerificationStatus::Revoked;
     }
 }

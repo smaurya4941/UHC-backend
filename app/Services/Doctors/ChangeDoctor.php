@@ -37,7 +37,7 @@ class ChangeDoctor
                         if ($d->registration_number) {
                             $d->registration_number = Str::upper(trim($d->registration_number));
                         }
-                        if ($d->verification_status->value === 'verified' && $d->isDirty(['legal_name', 'qualifications', 'council', 'registration_number'])) {
+                        if (config('uhc.doctor_verification') && $d->verification_status->value === 'verified' && $d->isDirty(['legal_name', 'qualifications', 'council', 'registration_number'])) {
                             $d->verification_status = 'pending_review';
                         }
                         if (isset($input['languages'])) {
@@ -51,6 +51,9 @@ class ChangeDoctor
                         }
                         break;
                     case 'upload':
+                        if (! config('uhc.doctor_verification') && $input['kind'] !== 'photo') {
+                            throw new ApiException(422, 'INVALID_FILE', 'Only a profile photo can be uploaded.');
+                        }
                         $file = $input['file'];
                         $mime = $file->getMimeType();
                         $magic = file_get_contents($file->getRealPath(), false, null, 0, 8);
@@ -82,7 +85,7 @@ class ChangeDoctor
                             $stored = $key;
                             $old = $d->photo_key;
                             $d->photo_key = $key;
-                            $d->photo_approved = false;
+                            $d->photo_approved = ! config('uhc.doctor_verification');
                             if ($old) {
                                 DB::afterCommit(fn () => Storage::disk('local')->delete($old));
                             }
@@ -92,7 +95,7 @@ class ChangeDoctor
                             }
                             $stored = $key;
                             $d->documents()->create(['kind' => $input['kind'], 'storage_key' => $key, 'sha256' => hash_file('sha256', $file->getRealPath()), 'mime' => $mime, 'size_bytes' => $file->getSize(), 'uploaded_by' => $actor->id]);
-                            if ($d->verification_status->value === 'verified') {
+                            if (config('uhc.doctor_verification') && $d->verification_status->value === 'verified') {
                                 $d->verification_status = 'pending_review';
                             }
                         }

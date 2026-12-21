@@ -22,11 +22,12 @@ Artisan::command('inspire', function () {
 | Phase 8  uhc:dispatch-notifications       notification intents → in-app notifications + queued emails
 | Phase 8  uhc:alert-missing-meeting-links  online visit starting soon without a video link
 | Phase 9  uhc:notify-rental-expiries       daily tenancy-expiry reminders
+| The Phase 9 hold/tenancy jobs are scheduled only when UHC_RENTALS_FULL=true (simplified rental process).
 | Correctness never depends on these: expiry is also checked on every read and write.
 */
-foreach (UhcCronCommand::EVERY_MINUTE as $command) {
+foreach (UhcCronCommand::everyMinute() as $command) {
     Schedule::command($command)->everyMinute()->withoutOverlapping(5);
 }
-foreach (UhcCronCommand::DAILY as $command => $at) {
+foreach (UhcCronCommand::daily() as $command => $at) {
     Schedule::command($command)->dailyAt($at)->withoutOverlapping(30);
 }

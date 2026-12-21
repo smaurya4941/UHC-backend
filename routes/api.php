@@ -24,10 +24,8 @@ use App\Http\Controllers\Api\AuditLogController;
 use App\Http\Controllers\Api\SettingsAdminController;
 use App\Http\Controllers\Api\TestimonialAdminController;
 use App\Http\Controllers\Api\Rentals\ClinicImageController;
-use App\Http\Controllers\Api\Rentals\CommitmentController;
 use App\Http\Controllers\Api\Rentals\EnquiryController;
 use App\Http\Controllers\Api\Rentals\InventoryController;
-use App\Http\Controllers\Api\Rentals\TenantController;
 use App\Http\Controllers\Api\RescheduleController;
 use Illuminate\Support\Facades\Route;
 
@@ -171,7 +169,7 @@ Route::middleware(['auth:sanctum', 'active', 'mfa', 'throttle:api', 'cache.heade
 });
 
 // ---------------------------------------------------------------- Phase 9: Rent a Clinic (admin)
-// inventory.manage: buildings, floors, clinics, facilities, photos, maintenance. rentals.manage: leads, tenants, holds, tenancies.
+// inventory.manage: buildings, floors, clinics, facilities, photos, maintenance. rentals.manage: read-only enquiry list (full workflow: routes/rentals_full.php).
 // Both are admin-only (receptionists have no rental access). Bad ids are 404 via whereNumber / model binding.
 Route::middleware(['auth:sanctum', 'active', 'mfa', 'throttle:api', 'cache.headers:private;no_store'])->prefix('admin')->group(function () {
     Route::middleware('can:inventory.manage')->group(function () {
@@ -209,32 +207,14 @@ Route::middleware(['auth:sanctum', 'active', 'mfa', 'throttle:api', 'cache.heade
     Route::middleware('can:rentals.manage')->group(function () {
         Route::get('/enquiries', [EnquiryController::class, 'index']);
         Route::get('/enquiries/{enquiry:id}', [EnquiryController::class, 'show'])->whereNumber('enquiry');
-        Route::post('/enquiries/{enquiry:id}/transition', [EnquiryController::class, 'transition'])->whereNumber('enquiry');
-        Route::post('/enquiries/{enquiry:id}/notes', [EnquiryController::class, 'note'])->whereNumber('enquiry');
-        Route::patch('/enquiries/{enquiry:id}/follow-up', [EnquiryController::class, 'followUp'])->whereNumber('enquiry');
-        Route::post('/enquiries/{enquiry:id}/visits', [EnquiryController::class, 'scheduleVisit'])->whereNumber('enquiry');
-        Route::get('/visits', [EnquiryController::class, 'visits']);
-        Route::get('/visits/{visit}', [EnquiryController::class, 'showVisit'])->whereNumber('visit');
-        Route::post('/visits/{visit}/transition', [EnquiryController::class, 'transitionVisit'])->whereNumber('visit');
-
-        Route::get('/tenants', [TenantController::class, 'index']);
-        Route::post('/tenants', [TenantController::class, 'store']);
-        Route::get('/tenants/{tenant}', [TenantController::class, 'show'])->whereNumber('tenant');
-        Route::patch('/tenants/{tenant}', [TenantController::class, 'update'])->whereNumber('tenant');
-        Route::post('/tenants/{tenant}/verify', [TenantController::class, 'verify'])->whereNumber('tenant');
-        Route::post('/tenants/{tenant}/link-user', [TenantController::class, 'linkUser'])->whereNumber('tenant');
-
-        Route::get('/reservations', [CommitmentController::class, 'reservationIndex']);
-        Route::post('/reservations', [CommitmentController::class, 'reservationStore'])->middleware('throttle:booking');
-        Route::get('/reservations/{reservation}', [CommitmentController::class, 'reservationShow'])->whereNumber('reservation');
-        Route::post('/reservations/{reservation}/release', [CommitmentController::class, 'reservationRelease'])->whereNumber('reservation');
-        Route::get('/allocations', [CommitmentController::class, 'allocationIndex']);
-        Route::post('/allocations', [CommitmentController::class, 'allocationStore'])->middleware('throttle:booking');
-        Route::get('/allocations/{allocation}', [CommitmentController::class, 'allocationShow'])->whereNumber('allocation');
-        Route::post('/allocations/{allocation}/amend', [CommitmentController::class, 'allocationAmend'])->whereNumber('allocation');
-        Route::post('/allocations/{allocation}/cancel', [CommitmentController::class, 'allocationCancel'])->whereNumber('allocation');
-        Route::post('/allocations/{allocation}/terminate', [CommitmentController::class, 'allocationTerminate'])->whereNumber('allocation');
     });
+
+    // Simplified rental process: admins only read the enquiries doctors submit. The rest of the rental workflow
+    // (transitions, notes, visits, tenants, holds, tenancies) lives in routes/rentals_full.php and is OFF unless
+    // UHC_RENTALS_FULL=true. Nothing was deleted; flip the flag to bring it back.
+    if (config('uhc.rentals_full')) {
+        require __DIR__.'/rentals_full.php';
+    }
 
     Route::get('/overview', AdminOverviewController::class)->middleware('can:doctors.manage');
     Route::middleware('can:settings.manage')->prefix('settings')->group(function () {
