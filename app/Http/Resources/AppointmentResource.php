@@ -53,7 +53,9 @@ class AppointmentResource extends JsonResource
             'fee_minor' => $this->fee_minor,
             'location' => $this->location_snapshot,
             'source' => $this->source->value,
-            'expires_at' => $status->value === 'pending_confirmation' ? $this->expires_at->toIso8601String() : null,
+            // Only an unpaid hold has an end: the patient must pay before it (prepaid booking, 22 Dec 2026).
+            'expires_at' => $this->status->value === 'awaiting_payment' ? $this->expires_at->toIso8601String() : null,
+            'requested_at' => $this->requested_at?->toIso8601String(),
             'status_reason' => $this->status_reason,
             'checked_in_at' => $this->checked_in_at?->toIso8601String(),
             'started_at' => $this->started_at?->toIso8601String(),
@@ -75,6 +77,14 @@ class AppointmentResource extends JsonResource
             ] : null,
             // Phase 8: only flags. The URL, prescription content and payment ledger have their own endpoints.
             'payment_status' => $this->paymentStatus()->value,
+            // The receipt behind "paid": how and when. Patient, assigned doctor and staff may all see it (no card data exists here).
+            'payment' => ($receipt = $this->currentReceipt()) ? [
+                'method' => $receipt->method->value,
+                'online' => $receipt->isOnline(),
+                'amount_minor' => $receipt->amount_minor,
+                'paid_at' => ($receipt->received_at ?? $receipt->created_at)->toIso8601String(),
+                'payment_id' => $receipt->isOnline() ? $receipt->gateway_payment_id : null,
+            ] : null,
             'meeting_link' => $this->mode === 'online' ? ['set' => (bool) $this->meetingLink?->isUsable(), 'reconfirm_needed' => (bool) $this->meetingLink?->reconfirm_needed] : null,
             'allowed_actions' => $allowed,
             'blocked_reason' => (object) $blocked,

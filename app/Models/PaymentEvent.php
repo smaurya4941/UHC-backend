@@ -37,6 +37,12 @@ class PaymentEvent extends Model
         return $this->belongsTo(Appointment::class);
     }
 
+    public function isOnline(): bool
+    {
+        return $this->method === PaymentMethod::Razorpay;
+    }
+
+    /** Null for online payments: the gateway recorded them, not a staff member. */
     public function recorder(): BelongsTo
     {
         return $this->belongsTo(User::class, 'recorded_by');

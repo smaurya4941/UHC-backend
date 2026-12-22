@@ -10,12 +10,12 @@ class ExpireBookingsCommand extends Command
 {
     protected $signature = 'uhc:expire-bookings';
 
-    protected $description = 'Mark lapsed pending bookings and reschedule requests as expired, and prune old idempotency keys';
+    protected $description = 'Close unpaid booking holds and lapsed reschedule requests, and prune old idempotency keys';
 
     public function handle(ExpireBookings $job): int
     {
         $result = $job->run();
-        $this->info(sprintf('Expired %d booking(s), %d reschedule request(s); pruned %d idempotency key(s).', $result['appointments'], $result['reschedules'], $result['idempotency_keys']));
+        $this->info(sprintf('Closed %d unpaid booking hold(s), expired %d reschedule request(s); pruned %d idempotency key(s).', $result['appointments'], $result['reschedules'], $result['idempotency_keys']));
 
         return self::SUCCESS;
     }

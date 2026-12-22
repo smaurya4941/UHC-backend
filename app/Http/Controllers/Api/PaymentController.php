@@ -17,7 +17,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 
-/** Manual payments (Phase 8). Every POST needs an Idempotency-Key. Staff see the ledger; the patient and doctor see the status only. */
+/** Payments of one appointment (Phase 8; online receipts from 22 Dec 2026). Every POST needs an Idempotency-Key. Staff see the ledger; the patient and doctor see the status and how it was paid. */
 class PaymentController
 {
     public function __construct(private AppointmentLookup $lookup, private ManagePayments $payments, private Idempotency $idempotency, private AppointmentPolicy $policy) {}
@@ -72,13 +72,18 @@ class PaymentController
         $staff = $this->policy->isStaff($user);
         $a->loadMissing('paymentEvents.recorder');
         [$allowed, $blocked] = AppointmentPolicy::summarize(['record_payment', 'reverse_payment', 'refund_payment'], fn ($action) => $this->policy->block($user, $a, $action));
-        $data = ['status' => $a->paymentStatus()->value, 'fee_minor' => $a->fee_minor, 'allowed_actions' => $allowed, 'blocked_reason' => (object) $blocked];
+        $receipt = $a->currentReceipt();
+        $data = ['status' => $a->paymentStatus()->value, 'fee_minor' => $a->fee_minor, 'allowed_actions' => $allowed, 'blocked_reason' => (object) $blocked,
+            // How the current payment was made, for everyone who may see the status (no card data is ever stored).
+            'paid' => $receipt ? ['method' => $receipt->method->value, 'online' => $receipt->isOnline(), 'payment_id' => $receipt->gateway_payment_id,
+                'paid_at' => ($receipt->received_at ?? $receipt->created_at)->toIso8601String()] : null];
         if ($staff) {
             $data['events'] = $a->paymentEvents->map(fn (PaymentEvent $e) => [
                 'id' => (string) $e->id, 'type' => $e->type->value, 'amount_minor' => $e->amount_minor, 'method' => $e->method?->value,
                 'reference' => $e->reference, 'note' => $e->note, 'received_at' => $e->received_at?->toIso8601String(),
+                'online' => $e->isOnline(), 'payment_id' => $e->gateway_payment_id, 'order_id' => $e->gateway_order_id,
                 'prior_event_id' => $e->prior_event_id ? (string) $e->prior_event_id : null, 'reason' => $e->reason,
-                'recorded_by' => $e->recorder?->name, 'created_at' => $e->created_at->toIso8601String(),
+                'recorded_by' => $e->isOnline() ? 'Razorpay' : $e->recorder?->name, 'created_at' => $e->created_at->toIso8601String(),
             ])->reverse()->values();
         }
 

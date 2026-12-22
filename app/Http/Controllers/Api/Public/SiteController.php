@@ -26,7 +26,9 @@ class SiteController extends Controller
                 'booking' => [
                     'terms_version' => Settings::get('legal.booking_terms_version'),
                     'cancel_cutoff_hours' => Settings::get('booking.cancel_cutoff_hours'),
-                    'pending_expiry_minutes' => Settings::get('booking.pending_expiry_minutes'),
+                    // Prepaid booking: patients pay online before the request reaches the doctor.
+                    'prepaid' => (bool) config('uhc.prepaid_booking'),
+                    'payment_hold_minutes' => Settings::get('payment.hold_minutes'),
                     'advance_days' => Settings::get('booking.advance_days'),
                     'max_reschedules' => Settings::get('booking.max_reschedules'),
                 ],

@@ -78,6 +78,7 @@ enum Role: string
                 Permission::ProfileManageOwn,
                 ...$staff,
                 Permission::PaymentsCorrect,
+                Permission::PaymentsViewAll,
                 Permission::DoctorsManage,
                 Permission::SchedulesManageAny,
                 Permission::InventoryManage,

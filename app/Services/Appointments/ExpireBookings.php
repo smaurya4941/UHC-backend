@@ -14,10 +14,14 @@ use Illuminate\Support\Facades\DB;
 /**
  * Housekeeping for time-based states. Correctness never depends on it: reads and writes
  * already treat `now >= expires_at` as expired (RULE-APT-03). This job makes the stored
- * status match, writes the history and notification intents, and prunes old keys.
+ * status match, writes the history, and prunes old keys.
+ *
+ * Only unpaid holds (`awaiting_payment`) expire (22 Dec 2026). A request waiting for the doctor never does.
+ * A hold is closed here only after `uhc.payment_late_grace_minutes`, so a payment the bank confirms a little
+ * late can still book the slot if it is free (OnlinePayments::finalize); the slot itself is free from `expires_at`.
  *
  * Each doctor is processed in its own short transaction under the doctor lock, the same
- * lock a confirmation takes, so expiry and confirmation never both win.
+ * lock a payment or confirmation takes, so expiry and payment never both win.
  */
 class ExpireBookings
 {
@@ -27,19 +31,22 @@ class ExpireBookings
     public function run(): array
     {
         $now = CarbonImmutable::now();
+        $closeBefore = $now->subMinutes((int) config('uhc.payment_late_grace_minutes', 60));
         $expired = 0;
-        $doctorIds = Appointment::where('status', AppointmentStatus::PendingConfirmation->value)->where('expires_at', '<=', $now)->distinct()->pluck('doctor_id');
+        $doctorIds = Appointment::where('status', AppointmentStatus::AwaitingPayment->value)->where('expires_at', '<=', $closeBefore)->distinct()->pluck('doctor_id');
         foreach ($doctorIds as $doctorId) {
-            $expired += Transaction::run(function () use ($doctorId, $now) {
+            $expired += Transaction::run(function () use ($doctorId, $closeBefore) {
                 $doctor = DoctorProfile::whereKey($doctorId)->lockForUpdate()->firstOrFail();
                 $rows = Appointment::with('patient')->where('doctor_id', $doctorId)
-                    ->where('status', AppointmentStatus::PendingConfirmation->value)->where('expires_at', '<=', $now)
+                    ->where('status', AppointmentStatus::AwaitingPayment->value)->where('expires_at', '<=', $closeBefore)
                     ->lockForUpdate()->get();
                 foreach ($rows as $a) {
                     $a->setRelation('doctor', $doctor);
                     $a->status = AppointmentStatus::Expired;
+                    $a->status_reason = 'Payment was not completed in time.';
                     $a->save();
-                    $this->events->record($a, 'expired', AppointmentStatus::PendingConfirmation, null);
+                    // History only: the doctor never saw this unpaid hold, and the patient left the payment.
+                    $this->events->record($a, 'payment_window_expired', AppointmentStatus::AwaitingPayment, null);
                 }
 
                 return $rows->count();

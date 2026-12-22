@@ -37,6 +37,7 @@ enum Permission: string
 
     // Admin only
     case PaymentsCorrect = 'payments.correct';                       // P-27, P-28
+    case PaymentsViewAll = 'payments.view_all';                      // every payment + Razorpay orders (22 Dec 2026)
     case DoctorsManage = 'doctors.manage';                           // P-30..P-33
     case SchedulesManageAny = 'schedules.manage_any';                // P-16 (admin on behalf, audited)
     case InventoryManage = 'inventory.manage';                       // P-34

@@ -19,6 +19,16 @@ return [
     // photo approval. true restores the full verification workflow (all code is still in place).
     'doctor_verification' => (bool) env('UHC_DOCTOR_VERIFICATION', false),
 
+    // Prepaid booking (22 Dec 2026, owner decision): a patient who books online pays the consultation fee through
+    // Razorpay before the request reaches the doctor. Free consultations and staff (assisted) bookings skip payment.
+    // false = the old flow (request first, pay at the clinic). phpunit.xml sets it false so the Phase 7 tests keep
+    // covering the core booking rules; tests/Feature/Payments covers the prepaid flow.
+    'prepaid_booking' => (bool) env('UHC_PREPAID_BOOKING', true),
+
+    // A payment that arrives after the hold ended is still accepted if the slot is free, for this long; after that the
+    // hold is closed for good and a late payment is flagged for a manual refund (refund module not built yet).
+    'payment_late_grace_minutes' => 60,
+
     'frontend_url' => rtrim(env('FRONTEND_URL', 'http://localhost:3000'), '/'),
 
     'patient_email_verification_required' => (bool) env('PATIENT_EMAIL_VERIFICATION_REQUIRED', false),
@@ -51,7 +61,9 @@ return [
         'legal.adult_declaration_version' => 'v1',
         'legal.booking_terms_version' => 'v1',
 
-        'booking.pending_expiry_minutes' => 120,
+        // A request no longer expires (22 Dec 2026): it waits until the doctor accepts or declines it.
+        // Prepaid booking: how long the chosen slot is held while the patient pays online.
+        'payment.hold_minutes' => 15,
         'booking.min_lead_minutes' => 60,
         'booking.advance_days' => 30,
         'doctor.invite_hours' => 48,

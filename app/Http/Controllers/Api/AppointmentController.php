@@ -57,14 +57,21 @@ class AppointmentController
         $user = $r->user();
         $q = Appointment::with(['doctor', 'patient.user', 'pendingReschedule', 'meetingLink', 'paymentEvents']);
         $audience = $this->audience($user, $r->query('as'));
-        match ($audience) {
-            'patient' => $q->where('patient_id', PatientProfile::where('user_id', $user->id)->value('id') ?? 0),
-            'doctor' => $q->where('doctor_id', DoctorProfile::where('user_id', $user->id)->value('id') ?? 0),
-            'staff' => null,
-        };
         $now = now();
+        $status = $r->query('status');
+        // Prepaid booking: an unpaid hold is the patient's business until it is paid. Doctors see only requests;
+        // staff see requests plus anything with money on it (a late or cancelled payment needs their attention);
+        // the patient also sees a hold they can still pay. A hold that lapsed unpaid is hidden from everyone.
+        $paid = fn (Builder $q) => $q->whereHas('paymentEvents');
+        match ($audience) {
+            'patient' => $q->where('patient_id', PatientProfile::where('user_id', $user->id)->value('id') ?? 0)
+                ->where(fn (Builder $q) => $q->requested()->orWhere($paid)
+                    ->orWhere(fn (Builder $q) => $q->where('status', AppointmentStatus::AwaitingPayment->value)->where('expires_at', '>', $now))),
+            'doctor' => $q->where('doctor_id', DoctorProfile::where('user_id', $user->id)->value('id') ?? 0)->requested(),
+            'staff' => $status === AppointmentStatus::AwaitingPayment->value ? null : $q->where(fn (Builder $q) => $q->requested()->orWhere($paid)),
+        };
         $zone = config('uhc.business_timezone');
-        if ($status = $r->query('status')) {
+        if ($status) {
             $q->whereEffectiveStatus($status, $now);
         }
         if ($from = $r->query('from')) {

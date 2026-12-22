@@ -17,7 +17,7 @@ class SettingsCatalog
     public static function all(): array
     {
         return [
-            'booking.pending_expiry_minutes' => self::int('Booking', 'Doctor must confirm within (minutes)', 'A pending request that is not confirmed in this time expires and frees the slot.', 15, 1440),
+            'payment.hold_minutes' => self::int('Booking', 'Time to finish online payment (minutes)', 'The chosen slot is held for the patient while they pay. Unpaid holds free the slot after this time.', 5, 60),
             'booking.min_lead_minutes' => self::int('Booking', 'Earliest bookable slot (minutes from now)', 'Patients cannot book a slot that starts sooner than this.', 0, 10080),
             'booking.advance_days' => self::int('Booking', 'How far ahead patients can book (days)', null, 1, 365),
             'booking.cancel_cutoff_hours' => self::int('Booking', 'Free cancellation until (hours before start)', null, 0, 168),

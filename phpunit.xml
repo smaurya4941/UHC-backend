@@ -23,6 +23,10 @@
         <env name="MFA_ENFORCED" value="true"/>
         <env name="UHC_RENTALS_FULL" value="true"/>
         <env name="UHC_DOCTOR_VERIFICATION" value="true"/>
+        <env name="UHC_PREPAID_BOOKING" value="false"/>
+        <env name="RAZORPAY_KEY_ID" value="rzp_test_phpunit"/>
+        <env name="RAZORPAY_KEY_SECRET" value="phpunit-key-secret"/>
+        <env name="RAZORPAY_WEBHOOK_SECRET" value="phpunit-webhook-secret"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="CACHE_STORE" value="array"/>
         <!-- Real MariaDB/MySQL test database: locking and constraints must behave like production (decision D-09). -->

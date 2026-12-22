@@ -18,7 +18,7 @@ use Illuminate\Support\Facades\DB;
 class AppointmentEvents
 {
     /** Events the patient/doctor should hear about. Check-in, start and complete are not notified. */
-    private const NOTIFY = ['created', 'confirmed', 'rejected', 'cancelled', 'expired', 'no_show', 'reschedule_requested', 'rescheduled', 'reschedule_rejected', 'reschedule_withdrawn'];
+    private const NOTIFY = ['created', 'requested', 'confirmed', 'rejected', 'cancelled', 'expired', 'no_show', 'reschedule_requested', 'rescheduled', 'reschedule_rejected', 'reschedule_withdrawn'];
 
     /**
      * @param  array{0: CarbonInterface, 1: CarbonInterface}|null  $oldTimes
@@ -45,7 +45,9 @@ class AppointmentEvents
             $reason, $actor?->id);
 
         if (in_array($event, self::NOTIFY, true)) {
-            $recipients = array_unique(array_filter([$a->patient->user_id, $a->doctor->user_id], fn ($id) => $id !== null && $id !== $actor?->id));
+            // The doctor never hears about an unpaid hold (requested_at is set once it reaches them).
+            $doctorId = $a->wasRequested() ? $a->doctor->user_id : null;
+            $recipients = array_unique(array_filter([$a->patient->user_id, $doctorId], fn ($id) => $id !== null && $id !== $actor?->id));
             $now = now();
             DB::table('notification_intents')->insert(array_map(fn ($id) => [
                 'event' => 'appointment.'.$event, 'recipient_id' => $id, 'appointment_id' => $a->id, 'created_at' => $now,

@@ -5,6 +5,8 @@ use App\Http\Controllers\Api\MeetingLinkController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\PatientAdminController;
 use App\Http\Controllers\Api\PaymentController;
+use App\Http\Controllers\Api\OnlinePaymentController;
+use App\Http\Controllers\Api\PaymentListController;
 use App\Http\Controllers\Api\ContactMessageController;
 use App\Http\Controllers\Api\PrescriptionController;
 use App\Http\Controllers\Api\Auth\ChangeEmailController;
@@ -65,6 +67,8 @@ Route::middleware('throttle:public-read')->group(function () {
 });
 Route::post('/rental-enquiries', [PublicClinicController::class, 'enquire'])->middleware('throttle:rental-enquiry')->name('rental-enquiries.store');
 Route::post('/contact-messages', [ContactMessageController::class, 'store'])->middleware('throttle:contact-message')->name('contact-messages.store');
+// Razorpay → UHC (prepaid booking). No session: authenticity is the X-Razorpay-Signature over the raw body.
+Route::post('/webhooks/razorpay', [OnlinePaymentController::class, 'webhook'])->middleware('throttle:payment-webhook')->name('webhooks.razorpay');
 Route::post('/auth/set-password', [DoctorAdministrationController::class, 'accept'])->middleware('throttle:auth')->name('invitation.accept');
 
 // ---------------------------------------------------------------- auth (guest)
@@ -171,6 +175,12 @@ Route::middleware(['auth:sanctum', 'active', 'mfa', 'throttle:api', 'cache.heade
     Route::post('/appointments/{reference}/payments', [PaymentController::class, 'store'])->middleware(['can:payments.record', 'throttle:30,1']);
     Route::post('/payments/{id}/reverse', [PaymentController::class, 'reverse'])->whereNumber('id')->middleware(['can:payments.correct', 'throttle:10,1']);
     Route::post('/payments/{id}/refund', [PaymentController::class, 'refund'])->whereNumber('id')->middleware(['can:payments.correct', 'throttle:10,1']);
+    // Prepaid booking (22 Dec 2026): the patient pays the held slot through Razorpay Checkout.
+    Route::post('/appointments/{reference}/payment/order', [OnlinePaymentController::class, 'order'])->middleware('throttle:payment');
+    Route::post('/appointments/{reference}/payment/verify', [OnlinePaymentController::class, 'verify'])->middleware('throttle:payment');
+    // Payment lists: own (patient), own consultations (doctor), all + Razorpay orders (admin).
+    Route::get('/payments', [PaymentListController::class, 'index']);
+    Route::get('/admin/payment-orders', [PaymentListController::class, 'orders'])->middleware('can:payments.view_all');
     // In-app notifications of the signed-in user.
     Route::get('/notifications', [NotificationController::class, 'index']);
     Route::post('/notifications/read-all', [NotificationController::class, 'readAll']);

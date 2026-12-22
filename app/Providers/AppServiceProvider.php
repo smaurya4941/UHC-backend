@@ -87,6 +87,10 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('auth', fn (Request $request) => Limit::perMinute(10)->by($request->ip()));
 
         // Creating bookings and reschedule requests (FR-AUTH-009): per account.
+        // Razorpay webhooks (signed): generous, per sending IP, so a burst of retries is never dropped.
+        RateLimiter::for('payment-webhook', fn (Request $request) => Limit::perMinute(300)->by('webhook:'.$request->ip()));
+        // Opening checkout and verifying a payment: per account.
+        RateLimiter::for('payment', fn (Request $request) => Limit::perMinute(20)->by('pay:'.($request->user()?->id ?? $request->ip())));
         RateLimiter::for('booking', fn (Request $request) => Limit::perMinute(10)->by('user:'.($request->user()?->id ?? $request->ip())));
 
         // MFA codes are only 6 digits: 5 tries a minute per account (per IP when unknown).

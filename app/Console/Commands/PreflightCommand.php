@@ -48,6 +48,13 @@ class PreflightCommand extends Command
         $this->check('Gmail sender matches the SMTP login', ! str_contains((string) config('mail.mailers.smtp.host'), 'gmail') || strcasecmp($from, (string) config('mail.mailers.smtp.username')) === 0, 'Gmail rewrites any other From address to the login address; set MAIL_FROM_ADDRESS equal to MAIL_USERNAME.', warn: true);
         $this->check('Log level is not debug', config('logging.channels.daily.level') !== 'debug', 'Use LOG_LEVEL=warning or error in production.', warn: true);
 
+        if (config('uhc.prepaid_booking')) {
+            $key = (string) config('services.razorpay.key_id');
+            $this->check('Razorpay keys are set', filled($key) && filled(config('services.razorpay.key_secret')), 'Prepaid booking is on: set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET, or no patient can book.');
+            $this->check('Razorpay webhook secret is set', filled(config('services.razorpay.webhook_secret')), 'Set RAZORPAY_WEBHOOK_SECRET; without the webhook a payment made just before the browser closes is not recorded.');
+            $this->check('Razorpay uses live keys', str_starts_with($key, 'rzp_live_'), 'rzp_test_ keys take no real money. Use live keys on the production server.', warn: true);
+        }
+
         $db = config('database.connections.'.config('database.default'));
         $this->check('Database user is not root', ($db['username'] ?? '') !== 'root', 'Create a dedicated database user with only the UHC schema.');
         $this->check('Database has a password', filled($db['password'] ?? null), 'An empty database password is never acceptable on a server.');

@@ -29,6 +29,8 @@ return Application::configure(basePath: dirname(__DIR__))
 
         // Sanctum SPA (cookie) authentication for requests coming from the Next.js frontend.
         $middleware->statefulApi();
+        // Payment gateway callbacks carry no session; they are authenticated by their signature instead.
+        $middleware->validateCsrfTokens(except: ['api/v1/webhooks/*']);
 
         // /sanctum/csrf-cookie (web group) starts a database session per call: give it the public read limit (Phase 10.4).
         $middleware->web(append: ['throttle:public-read']);

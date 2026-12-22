@@ -11,6 +11,7 @@ class NotificationCatalog
 {
     private const TEXT = [
         'appointment.created' => ['New appointment request', 'Appointment {ref} is waiting for confirmation.'],
+        'appointment.requested' => ['New appointment request', 'Appointment {ref} is paid and waiting for the doctor to accept it.'],
         'appointment.confirmed' => ['Appointment confirmed', 'Appointment {ref} is confirmed.'],
         'appointment.rejected' => ['Appointment declined', 'Appointment {ref} could not be accepted.'],
         'appointment.cancelled' => ['Appointment cancelled', 'Appointment {ref} was cancelled.'],
@@ -25,6 +26,8 @@ class NotificationCatalog
         'meeting_link.missing' => ['Video link missing', 'Appointment {ref} starts soon and has no video link yet.'],
         'prescription.uploaded' => ['Prescription available', 'A prescription for appointment {ref} is ready in your account.'],
         'prescription.corrected' => ['Prescription updated', 'A corrected prescription for appointment {ref} is ready in your account.'],
+        'payment.received_online' => ['Payment received', 'We received your online payment for appointment {ref}.'],
+        'payment.needs_attention' => ['Payment needs attention', 'An online payment for {ref} is for a booking that is not going ahead. Check it in Payments.'],
         'payment.recorded' => ['Payment recorded', 'A payment for appointment {ref} was recorded.'],
         'payment.reversed' => ['Payment entry reversed', 'The payment entry for appointment {ref} was reversed.'],
         'payment.refunded' => ['Payment refunded', 'The payment for appointment {ref} was refunded.'],

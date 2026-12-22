@@ -16,8 +16,10 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 /**
  * A consultation booking. Times are UTC. Fee, duration, mode and location are snapshots (RULE-APT-04).
  *
- * The stored status of a pending booking may lag behind its expiry: always read
- * effectiveStatus(), which applies `now >= expires_at` (RULE-APT-03).
+ * Only an unpaid hold (`awaiting_payment`) expires. Its stored status may lag behind `expires_at`: always read
+ * effectiveStatus(), which applies `now >= expires_at` (RULE-APT-03). A request waiting for the doctor
+ * (`pending_confirmation`) never expires (22 Dec 2026). `requested_at` is when the request reached the doctor;
+ * it stays null for holds that were never paid, which doctors never see.
  */
 class Appointment extends Model
 {
@@ -31,6 +33,7 @@ class Appointment extends Model
             'starts_at' => 'datetime',
             'ends_at' => 'datetime',
             'expires_at' => 'datetime',
+            'requested_at' => 'datetime',
             'consent_at' => 'datetime',
             'checked_in_at' => 'datetime',
             'started_at' => 'datetime',
@@ -87,6 +90,20 @@ class Appointment extends Model
         return $this->hasMany(PaymentEvent::class)->orderBy('id');
     }
 
+    public function paymentOrders(): HasMany
+    {
+        return $this->hasMany(PaymentOrder::class)->orderBy('id');
+    }
+
+    /** The receipt that makes this appointment "paid" right now, if any. */
+    public function currentReceipt(): ?PaymentEvent
+    {
+        $this->loadMissing('paymentEvents');
+        $last = $this->paymentEvents->last();
+
+        return $last?->type === \App\Enums\PaymentEventType::Received ? $last : null;
+    }
+
     /** Derived from the ordered ledger: the last event decides (FR-PAY). Needs `paymentEvents` loaded or loadable. */
     public function paymentStatus(): \App\Enums\PaymentStatus
     {
@@ -108,9 +125,15 @@ class Appointment extends Model
         return $this->hasOne(RescheduleRequest::class)->where('status', RescheduleStatus::Pending->value)->where('expires_at', '>', now());
     }
 
+    /** Only an unpaid hold expires; a request waiting for the doctor never does. */
     public function isExpired(?CarbonInterface $now = null): bool
     {
-        return $this->status === AppointmentStatus::PendingConfirmation && $this->expires_at->lte($now ?? now());
+        return $this->status === AppointmentStatus::AwaitingPayment && $this->expires_at->lte($now ?? now());
+    }
+
+    public function wasRequested(): bool
+    {
+        return $this->requested_at !== null;
     }
 
     public function effectiveStatus(?CarbonInterface $now = null): AppointmentStatus
@@ -118,13 +141,19 @@ class Appointment extends Model
         return $this->isExpired($now) ? AppointmentStatus::Expired : $this->status;
     }
 
-    /** Appointments that hold time now: unexpired pending, confirmed, in progress. */
+    /** Appointments that hold time now: an unexpired payment hold, a request waiting for the doctor, confirmed, in progress. */
     public function scopeHolding(Builder $q, ?CarbonInterface $now = null): Builder
     {
         $now ??= now();
 
-        return $q->where(fn ($q) => $q->whereIn('status', [AppointmentStatus::Confirmed->value, AppointmentStatus::InProgress->value])
-            ->orWhere(fn ($q) => $q->where('status', AppointmentStatus::PendingConfirmation->value)->where('expires_at', '>', $now)));
+        return $q->where(fn ($q) => $q->whereIn('status', [AppointmentStatus::PendingConfirmation->value, AppointmentStatus::Confirmed->value, AppointmentStatus::InProgress->value])
+            ->orWhere(fn ($q) => $q->where('status', AppointmentStatus::AwaitingPayment->value)->where('expires_at', '>', $now)));
+    }
+
+    /** Appointments that reached the doctor as a request (paid, or no payment needed). Unpaid holds are left out. */
+    public function scopeRequested(Builder $q): Builder
+    {
+        return $q->whereNotNull('requested_at');
     }
 
     /** Half-open overlap: existing.start < end AND existing.end > start (RULE-APT-02). */
@@ -134,15 +163,15 @@ class Appointment extends Model
         return $q->where('starts_at', '<', CarbonImmutable::instance($end)->utc())->where('ends_at', '>', CarbonImmutable::instance($start)->utc());
     }
 
-    /** Filter by the status a user would see (expired pending counts as expired). */
+    /** Filter by the status a user would see (an expired payment hold counts as expired). */
     public function scopeWhereEffectiveStatus(Builder $q, string $status, ?CarbonInterface $now = null): Builder
     {
         $now ??= now();
 
         return match ($status) {
-            AppointmentStatus::PendingConfirmation->value => $q->where('status', $status)->where('expires_at', '>', $now),
+            AppointmentStatus::AwaitingPayment->value => $q->where('status', $status)->where('expires_at', '>', $now),
             AppointmentStatus::Expired->value => $q->where(fn ($q) => $q->where('status', $status)
-                ->orWhere(fn ($q) => $q->where('status', AppointmentStatus::PendingConfirmation->value)->where('expires_at', '<=', $now))),
+                ->orWhere(fn ($q) => $q->where('status', AppointmentStatus::AwaitingPayment->value)->where('expires_at', '<=', $now))),
             default => $q->where('status', $status),
         };
     }

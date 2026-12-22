@@ -74,20 +74,6 @@ class BookingConcurrencyTest extends TestCase
         $this->assertSame(AppointmentStatus::Cancelled, $a->fresh()->status);
     }
 
-    public function test_confirm_rechecks_expiry_under_the_lock(): void
-    {
-        $a = app(BookAppointment::class)->handle($this->patient(), $this->payload($this->doctor, $this->slot));
-        $output = $this->race(
-            '$a=App\Models\Appointment::findOrFail(%d); app(App\Services\Appointments\ChangeAppointment::class)->run($a->doctor->user, $a, "confirm"); echo "CONFIRMED";',
-            [$a->id],
-            // While the confirmation waits, the hold runs out (as if time passed).
-            fn () => Appointment::whereKey($a->id)->update(['expires_at' => now()->subSecond()]),
-        );
-
-        $this->assertStringContainsString('BOOKING_EXPIRED', $output);
-        $this->assertSame(AppointmentStatus::PendingConfirmation, $a->fresh()->status);
-    }
-
     public function test_reschedule_approval_loses_to_a_booking_of_the_target(): void
     {
         $patient = $this->patient();

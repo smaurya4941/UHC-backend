@@ -5,7 +5,6 @@ namespace Tests\Feature\Appointments;
 use App\Models\Appointment;
 use App\Models\DoctorProfile;
 use App\Models\User;
-use App\Support\Settings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -52,8 +51,9 @@ class BookingTest extends TestCase
             ->assertJsonPath('data.starts_at', self::MON_10)
             ->assertJsonPath('data.ends_at', self::MON_1020)
             ->assertJsonPath('data.source', 'patient')
-            // min(created + 2h, start) = 09:00 IST
-            ->assertJsonPath('data.expires_at', '2026-12-14T03:30:00+00:00')
+            // A request has no expiry (22 Dec 2026): it waits for the doctor's answer.
+            ->assertJsonPath('data.expires_at', null)
+            ->assertJsonPath('data.requested_at', '2026-12-14T01:30:00+00:00')
             ->assertJsonPath('data.reason_for_visit', 'Recurring headache')
             ->assertJsonPath('data.allowed_actions', ['cancel']);
         $ref = $res->json('data.reference');
@@ -137,21 +137,19 @@ class BookingTest extends TestCase
             ->assertJsonPath('data.status', 'pending_confirmation');
     }
 
-    public function test_pending_booking_expires_on_read_and_the_job_records_it(): void
+    public function test_a_pending_request_never_expires(): void
     {
         $ref = $this->booked($this->patient(), $this->doctor);
-        $this->at('2026-12-14 09:00');   // exactly expires_at: the boundary expires (RULE-APT-03)
-        $this->getJson('/api/v1/appointments/'.$ref)->assertOk()->assertJsonPath('data.status', 'expired')->assertJsonPath('data.allowed_actions', []);
-        $this->assertContains(self::MON_10, $this->slotStarts($this->doctor), 'an expired hold frees the slot before the job runs');
-        $this->sign($this->doctor->user);
-        $this->act($ref, 'confirm')->assertErrorCode('BOOKING_EXPIRED', 409);
-        $this->getJson('/api/v1/appointments?status=expired&as=doctor')->assertOk()->assertJsonPath('meta.total', 1);
-
+        // Long past the old two-hour window, and the expiry job has run: still waiting for the doctor.
+        $this->at('2026-12-14 09:45');
         $this->artisan('uhc:expire-bookings')->assertSuccessful();
-        $a = Appointment::where('reference', $ref)->firstOrFail();
-        $this->assertSame('expired', $a->status->value);
-        $this->assertDatabaseHas('appointment_history', ['appointment_id' => $a->id, 'event' => 'expired', 'actor_id' => null]);
-        $this->assertDatabaseHas('notification_intents', ['appointment_id' => $a->id, 'event' => 'appointment.expired']);
+        $this->getJson('/api/v1/appointments/'.$ref)->assertOk()->assertJsonPath('data.status', 'pending_confirmation')->assertJsonPath('data.allowed_actions', ['cancel']);
+        $this->assertNotContains(self::MON_10, $this->slotStarts($this->doctor), 'the request keeps holding its slot');
+        $this->assertSame('pending_confirmation', Appointment::where('reference', $ref)->value('status'));
+
+        $this->sign($this->doctor->user);
+        $this->getJson('/api/v1/appointments?status=pending_confirmation&as=doctor')->assertOk()->assertJsonPath('meta.total', 1);
+        $this->act($ref, 'confirm')->assertOk()->assertJsonPath('data.status', 'confirmed');
     }
 
     public function test_confirmation_and_cancellation_rules(): void
@@ -245,13 +243,7 @@ class BookingTest extends TestCase
 
         $this->getJson('/api/v1/site-info')->assertOk()
             ->assertJsonPath('data.booking.terms_version', 'v1')->assertJsonPath('data.booking.cancel_cutoff_hours', 2)
-            ->assertJsonPath('data.booking.pending_expiry_minutes', 120)->assertJsonPath('data.booking.advance_days', 30);
-    }
-
-    public function test_settings_drive_expiry_and_cutoff(): void
-    {
-        Settings::set('booking.pending_expiry_minutes', 30);
-        $ref = $this->booked($this->patient(), $this->doctor);
-        $this->getJson('/api/v1/appointments/'.$ref)->assertJsonPath('data.expires_at', '2026-12-14T02:00:00+00:00');
+            ->assertJsonPath('data.booking.prepaid', false)->assertJsonPath('data.booking.payment_hold_minutes', 15)
+            ->assertJsonPath('data.booking.advance_days', 30);
     }
 }

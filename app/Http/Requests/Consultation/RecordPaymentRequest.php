@@ -13,7 +13,8 @@ class RecordPaymentRequest extends FormRequest
     {
         return [
             'amount_minor' => 'required|integer|min:1',
-            'method' => ['required', Rule::enum(PaymentMethod::class)],
+            // Online (razorpay) receipts are written only by the payment service, never typed in by staff.
+            'method' => ['required', Rule::in(PaymentMethod::manual())],
             'reference' => 'nullable|string|max:80',
             'note' => 'nullable|string|max:255',
             'received_at' => 'nullable|date',

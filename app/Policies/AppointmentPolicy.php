@@ -30,14 +30,18 @@ class AppointmentPolicy
 {
     public const ACTIONS = ['confirm', 'reject', 'cancel', 'check_in', 'start', 'complete', 'no_show', 'reschedule',
         // Phase 8
-        'set_meeting_link', 'extend_meeting_link', 'upload_prescription', 'record_payment', 'reverse_payment', 'refund_payment'];
+        'set_meeting_link', 'extend_meeting_link', 'upload_prescription', 'record_payment', 'reverse_payment', 'refund_payment',
+        // Prepaid booking (22 Dec 2026): the patient pays the held slot online.
+        'pay'];
 
     public const REQUEST_ACTIONS = ['approve', 'reject', 'withdraw'];
 
     private const MESSAGES = [
         'FORBIDDEN' => 'You are not allowed to do this for this appointment.',
         'INVALID_TRANSITION' => 'This appointment can no longer be changed this way.',
-        'BOOKING_EXPIRED' => 'This booking request has expired. Please book a new slot.',
+        'BOOKING_EXPIRED' => 'The time to pay for this booking has ended and the slot was released. Please book a new slot.',
+        'PAYMENT_PENDING' => 'This booking is waiting for the patient\'s online payment.',
+        'ONLINE_PAYMENT_LOCKED' => 'Online payments cannot be reversed or refunded here yet. Use the Razorpay dashboard, then contact the patient.',
         'CANCELLATION_CUTOFF' => 'Appointments can be cancelled online only until the cutoff before the start. Please contact the clinic.',
         'RESCHEDULE_CUTOFF' => 'It is too close to the appointment to request a new time.',
         'RESCHEDULE_LIMIT' => 'This appointment has reached the reschedule limit.',
@@ -86,7 +90,8 @@ class AppointmentPolicy
     /** Unrelated users get 404 from the controller, so existence never leaks. */
     public function canView(User $u, Appointment $a): bool
     {
-        return $this->isStaff($u) || $this->isOwner($u, $a) || $this->isAssignedDoctor($u, $a);
+        // A doctor sees a booking only once it reached them as a request (paid, or no payment needed).
+        return $this->isStaff($u) || $this->isOwner($u, $a) || ($this->isAssignedDoctor($u, $a) && $a->wasRequested());
     }
 
     /** Reason-for-visit is clinical: patient and assigned doctor only (FR-APT-023). */
@@ -113,8 +118,12 @@ class AppointmentPolicy
                 if (! $doctor && ! $staff) {
                     return 'FORBIDDEN';
                 }
+                if ($status === AppointmentStatus::AwaitingPayment) {
+                    return $expired ? 'BOOKING_EXPIRED' : 'PAYMENT_PENDING';
+                }
 
-                return $expired ? 'BOOKING_EXPIRED' : ($status === AppointmentStatus::PendingConfirmation ? null : 'INVALID_TRANSITION');
+                // A request never expires: the doctor may accept or decline it at any time (22 Dec 2026).
+                return $status === AppointmentStatus::PendingConfirmation ? null : 'INVALID_TRANSITION';
 
             case 'cancel':
                 if ($expired) {
@@ -122,7 +131,9 @@ class AppointmentPolicy
                 }
 
                 return match ($status) {
-                    // Pending: the patient may cancel any time before expiry (R-18).
+                    // An unpaid hold: the patient (or staff) may release it before paying.
+                    AppointmentStatus::AwaitingPayment => ($owner || $staff) ? null : 'FORBIDDEN',
+                    // Pending: the patient may cancel any time while the doctor has not answered (R-18).
                     AppointmentStatus::PendingConfirmation => null,
                     AppointmentStatus::Confirmed => ($doctor || $staff || $now->lt($this->cutoff($a))) ? null : 'CANCELLATION_CUTOFF',
                     // Exceptional abort of a running consultation: the assigned doctor only.
@@ -249,8 +260,22 @@ class AppointmentPolicy
                 if (! $u->hasPermission(Permission::PaymentsCorrect)) {
                     return 'FORBIDDEN';
                 }
+                if ($a->paymentStatus() !== PaymentStatus::Paid) {
+                    return 'PAYMENT_NOT_PAID';
+                }
 
-                return $a->paymentStatus() === PaymentStatus::Paid ? null : 'PAYMENT_NOT_PAID';
+                // No refund module yet (owner decision): an online payment is never changed by hand here.
+                return $a->currentReceipt()?->isOnline() ? 'ONLINE_PAYMENT_LOCKED' : null;
+
+            case 'pay':
+                if (! $owner) {
+                    return 'FORBIDDEN';
+                }
+                if ($status !== AppointmentStatus::AwaitingPayment) {
+                    return $a->paymentStatus() === PaymentStatus::Paid ? 'PAYMENT_ALREADY_RECORDED' : 'INVALID_TRANSITION';
+                }
+
+                return $expired ? 'BOOKING_EXPIRED' : null;
         }
 
         return 'FORBIDDEN';

@@ -15,6 +15,7 @@ use App\Models\DoctorProfile;
 use App\Models\PatientProfile;
 use App\Models\User;
 use App\Services\Doctors\GenerateSlots;
+use App\Services\Payments\OnlinePayments;
 use App\Services\Rentals\ClinicLock;
 use App\Support\ReferenceCode;
 use App\Support\Settings;
@@ -32,6 +33,11 @@ use Illuminate\Validation\ValidationException;
  * then check the slot, the quote, the consent version and patient overlap. Two requests for
  * the same or overlapping time are serialized by the doctor lock, so the second one sees
  * the first booking and gets SLOT_UNAVAILABLE.
+ *
+ * Prepaid booking (22 Dec 2026): a patient's own booking with a fee is created as `awaiting_payment`. It holds the
+ * slot for `payment.hold_minutes` while the patient pays online (Services\Payments\OnlinePayments); only a paid
+ * booking reaches the doctor as a request. Free consultations and staff bookings become requests at once.
+ * A request (`pending_confirmation`) has no expiry: it waits for the doctor's answer.
  */
 class BookAppointment
 {
@@ -39,6 +45,7 @@ class BookAppointment
         private GenerateSlots $slots,
         private DoctorAvailability $availability,
         private AppointmentEvents $events,
+        private OnlinePayments $payments,
     ) {}
 
     /** @param array<string, mixed> $in validated BookAppointmentRequest data */
@@ -97,6 +104,16 @@ class BookAppointment
             if (Appointment::holding($now)->where('patient_id', $patient->id)->overlapping($slot['start'], $slot['end'])->exists()) {
                 throw new ApiException(409, 'PATIENT_OVERLAP', 'This patient already has an appointment at this time.');
             }
+            $prepaid = $this->payments->required($assisted, (int) $service->fee_minor);
+            if ($prepaid) {
+                if (! $this->payments->available()) {
+                    throw new ApiException(503, 'PAYMENTS_UNAVAILABLE', 'Online payment is not available right now, so bookings cannot be made. Please try again later or call the clinic.');
+                }
+                $open = Appointment::where('patient_id', $patient->id)->where('status', AppointmentStatus::AwaitingPayment->value)->where('expires_at', '>', $now)->count();
+                if ($open >= OnlinePayments::MAX_OPEN_HOLDS) {
+                    throw new ApiException(409, 'TOO_MANY_UNPAID_BOOKINGS', 'You have unpaid bookings waiting. Pay for one or cancel it before booking another.');
+                }
+            }
 
             $appointment = Appointment::create([
                 'reference' => ReferenceCode::appointment(),
@@ -109,9 +126,11 @@ class BookAppointment
                 'duration_minutes' => (int) $service->duration_minutes,
                 'fee_minor' => (int) $service->fee_minor,
                 'location_snapshot' => $room?->name,
-                'status' => AppointmentStatus::PendingConfirmation,
-                // FR-APT-005: min(created + pending window, start).
-                'expires_at' => $now->addMinutes(Settings::get('booking.pending_expiry_minutes'))->min($slot['start']->utc()),
+                // Prepaid: the slot is held until the end of the payment window (never past the start).
+                // Otherwise the request goes straight to the doctor and does not expire.
+                'status' => $prepaid ? AppointmentStatus::AwaitingPayment : AppointmentStatus::PendingConfirmation,
+                'expires_at' => $prepaid ? $now->addMinutes((int) Settings::get('payment.hold_minutes'))->min($slot['start']->utc()) : null,
+                'requested_at' => $prepaid ? null : $now,
                 'source' => $assisted ? ($actor->isAdmin() ? AppointmentSource::Admin : AppointmentSource::Reception) : AppointmentSource::Patient,
                 'created_by' => $actor->id,
                 'consent_version' => $consentVersion,
@@ -128,7 +147,8 @@ class BookAppointment
                 'ip_address' => $ip,
             ]);
             $appointment->setRelation('doctor', $doctor)->setRelation('patient', $patient);
-            $this->events->record($appointment, 'created', null, $actor);
+            // 'checkout_started' is history only: the doctor hears about the booking once it is paid ('requested').
+            $this->events->record($appointment, $prepaid ? 'checkout_started' : 'created', null, $actor);
 
             if ($assisted && ($in['confirm'] ?? false)) {
                 $this->availability->assertActive($doctor);

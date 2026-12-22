@@ -16,7 +16,8 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Manual payments (FR-PAY). There is no gateway (D-02): staff record money they received in person.
+ * Manual payments (FR-PAY): staff record money they received in person. Online (Razorpay) receipts are written by
+ * Services\Payments\OnlinePayments into the same ledger.
  * The ledger is append-only. Everything runs under the appointment row lock, so two staff members
  * recording the same payment, or an admin reversing while another refunds, are serialized and only one wins.
  * Payment status never changes the appointment status, and the other way round.
