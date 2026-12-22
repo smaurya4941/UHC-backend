@@ -31,17 +31,27 @@ return new class extends Migration
 
     public function up(): void
     {
-        Schema::table('appointments', function (Blueprint $table) {
-            $table->dateTime('requested_at')->nullable()->after('expires_at');
-            $table->index(['doctor_id', 'requested_at']);
-        });
+        // MariaDB cannot roll back DDL, so a failed first run (22 Dec 2026 on the server: the expires_at update below
+        // ran before the old check was dropped) leaves the column behind. Re-running must skip what already exists.
+        if (! Schema::hasColumn('appointments', 'requested_at')) {
+            Schema::table('appointments', function (Blueprint $table) {
+                $table->dateTime('requested_at')->nullable()->after('expires_at');
+            });
+        }
+        if (! Schema::hasIndex('appointments', ['doctor_id', 'requested_at'])) {
+            Schema::table('appointments', function (Blueprint $table) {
+                $table->index(['doctor_id', 'requested_at']);
+            });
+        }
         // Everything that already exists reached the doctor when it was created.
-        DB::table('appointments')->update(['requested_at' => DB::raw('created_at')]);
+        DB::table('appointments')->whereNull('requested_at')->update(['requested_at' => DB::raw('created_at')]);
+
+        // Drop the old checks BEFORE clearing expires_at: appointment_pending_expiry forbids a pending row without one.
+        $this->drop('appointments', 'appointment_status');
+        $this->drop('appointments', 'appointment_pending_expiry');
         // Owner decision: a request waits for the doctor's answer and never expires.
         DB::table('appointments')->where('status', 'pending_confirmation')->update(['expires_at' => null]);
 
-        $this->drop('appointments', 'appointment_status');
-        $this->drop('appointments', 'appointment_pending_expiry');
         $this->check('appointments', 'appointment_status', "status IN ('awaiting_payment','pending_confirmation','confirmed','in_progress','completed','cancelled','rejected','expired','no_show')");
         $this->check('appointments', 'appointment_payment_hold', "status <> 'awaiting_payment' OR expires_at IS NOT NULL");
 
