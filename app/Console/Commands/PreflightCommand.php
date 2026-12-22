@@ -26,6 +26,8 @@ class PreflightCommand extends Command
 
     public function handle(): int
     {
+        // The command object can be reused within one process (tests, Artisan::call twice): start every run at zero.
+        $this->failed = 0;
         $env = fn (string $k) => config($k);
         $https = fn (?string $u) => is_string($u) && str_starts_with(strtolower($u), 'https://');
 
