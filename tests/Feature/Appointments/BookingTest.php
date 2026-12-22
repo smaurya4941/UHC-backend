@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Appointments;
 
+use App\Enums\AppointmentStatus;
 use App\Models\Appointment;
 use App\Models\DoctorProfile;
 use App\Models\User;
@@ -145,7 +146,7 @@ class BookingTest extends TestCase
         $this->artisan('uhc:expire-bookings')->assertSuccessful();
         $this->getJson('/api/v1/appointments/'.$ref)->assertOk()->assertJsonPath('data.status', 'pending_confirmation')->assertJsonPath('data.allowed_actions', ['cancel']);
         $this->assertNotContains(self::MON_10, $this->slotStarts($this->doctor), 'the request keeps holding its slot');
-        $this->assertSame('pending_confirmation', Appointment::where('reference', $ref)->value('status'));
+        $this->assertSame(AppointmentStatus::PendingConfirmation, Appointment::where('reference', $ref)->value('status'));
 
         $this->sign($this->doctor->user);
         $this->getJson('/api/v1/appointments?status=pending_confirmation&as=doctor')->assertOk()->assertJsonPath('meta.total', 1);

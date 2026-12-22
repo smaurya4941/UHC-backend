@@ -149,7 +149,7 @@ class PaymentListController
                 'created_at' => $o->created_at->toIso8601String(),
                 'appointment' => $this->appointment($o->appointment, 'staff', $now),
             ])->values(),
-            'summary' => collect(PaymentOrderStatus::cases())->mapWithKeys(fn ($s) => [$s->value => (int) ($counts[$s->value] ?? 0)])
+            'summary' => collect(PaymentOrderStatus::cases())->mapWithKeys(fn ($s) => [$s->value => (int) ($counts[$s->value] ?? 0)])->all()
                 + ['duplicate' => PaymentOrder::where('duplicate', true)->count()],
             'meta' => ['page' => $page->currentPage(), 'per_page' => $page->perPage(), 'total' => $page->total()],
         ]);

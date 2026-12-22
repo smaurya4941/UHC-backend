@@ -2,6 +2,7 @@
 
 namespace Tests\Feature\Payments;
 
+use App\Enums\AppointmentStatus;
 use App\Models\Appointment;
 use App\Models\DoctorProfile;
 use App\Models\PaymentEvent;
@@ -132,7 +133,7 @@ class OnlinePaymentTest extends TestCase
 
         $this->verify($ref, str_repeat('a', 64))->assertErrorCode('PAYMENT_SIGNATURE_INVALID', 422);
         $this->verify($ref, 'not-a-signature')->assertFieldErrors('razorpay_signature');
-        $this->assertSame('awaiting_payment', Appointment::where('reference', $ref)->value('status'));
+        $this->assertSame(AppointmentStatus::AwaitingPayment, Appointment::where('reference', $ref)->value('status'));
 
         // Another patient cannot pay or verify someone else's booking (it does not exist for them).
         $this->sign($this->patient());
@@ -147,7 +148,7 @@ class OnlinePaymentTest extends TestCase
         $this->postJson('/api/v1/appointments/'.$ref.'/payment/order')->assertOk();
         $this->verify($ref)->assertErrorCode('PAYMENT_MISMATCH', 422);
         $this->assertSame(0, PaymentEvent::count());
-        $this->assertSame('awaiting_payment', Appointment::where('reference', $ref)->value('status'));
+        $this->assertSame(AppointmentStatus::AwaitingPayment, Appointment::where('reference', $ref)->value('status'));
     }
 
     public function test_an_authorized_payment_is_captured_before_it_counts(): void
@@ -173,7 +174,7 @@ class OnlinePaymentTest extends TestCase
         $this->webhook('payment.captured', ['id' => 'pay_SOMEONEELSE01', 'order_id' => 'order_NOTOURS00001', 'amount' => 1, 'currency' => 'INR'], 'evt_3')
             ->assertOk()->assertJsonPath('data.result', 'ignored');
 
-        $this->assertSame('pending_confirmation', Appointment::where('reference', $ref)->value('status'));
+        $this->assertSame(AppointmentStatus::PendingConfirmation, Appointment::where('reference', $ref)->value('status'));
         $this->assertSame(1, PaymentEvent::count());
         $this->assertDatabaseHas('payment_webhook_events', ['event_id' => 'evt_1', 'status' => 'processed']);
     }
@@ -218,7 +219,7 @@ class OnlinePaymentTest extends TestCase
 
         $this->at('2026-12-14 07:40');     // hold ended at 07:15; grace runs to 08:15; nobody took 10:00
         $this->webhook('payment.captured', ['id' => self::PAY, 'order_id' => self::ORDER, 'amount' => 40000, 'currency' => 'INR'])->assertOk();
-        $this->assertSame('pending_confirmation', Appointment::where('reference', $ref)->value('status'));
+        $this->assertSame(AppointmentStatus::PendingConfirmation, Appointment::where('reference', $ref)->value('status'));
 
         $this->at('2026-12-14 08:16');
         $this->artisan('uhc:expire-bookings')->assertSuccessful();
