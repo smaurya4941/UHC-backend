@@ -20,8 +20,9 @@ return new class extends Migration
 {
     private function drop(string $table, string $constraint): void
     {
-        $drop = DB::connection()->getDriverName() === 'mariadb' ? 'DROP CONSTRAINT' : 'DROP CHECK';
-        DB::statement("ALTER TABLE $table $drop $constraint");
+        // DROP CONSTRAINT works on MariaDB and MySQL 8.0.19+. Never pick by driver name: the server runs MariaDB
+        // through the `mysql` connection, and MariaDB rejects DROP CHECK (22 Dec 2026 failed deploy).
+        DB::statement("ALTER TABLE $table DROP CONSTRAINT $constraint");
     }
 
     private function check(string $table, string $name, string $expression): void
