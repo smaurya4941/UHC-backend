@@ -90,6 +90,33 @@ class GenerateSlots
     }
 
     /**
+     * The earliest free slot on one local date, or null (advisory, for the directory's date/time filter).
+     *
+     * @param  string|null  $mode  one mode only, or null for either
+     * @param  string|null  $part  morning (before 12:00), afternoon (12:00 to 17:00) or evening (from 17:00), or null for any time
+     * @return array{start: string, mode: string}|null
+     */
+    public function firstOn(DoctorProfile $doctor, string $date, ?string $mode = null, ?string $part = null): ?array
+    {
+        [$from, $to] = match ($part) {
+            'morning' => [0, 12],
+            'afternoon' => [12, 17],
+            'evening' => [17, 24],
+            default => [0, 24],
+        };
+        $best = null;
+        foreach ($mode ? [$mode] : ['online', 'in_clinic'] as $m) {
+            foreach ($this->available($doctor, $date, $m) as $slot) {
+                if ($slot['start']->hour >= $from && $slot['start']->hour < $to && ($best === null || $slot['start']->lt($best['start']))) {
+                    $best = ['start' => $slot['start'], 'mode' => $m];
+                }
+            }
+        }
+
+        return $best === null ? null : ['start' => $best['start']->utc()->toIso8601String(), 'mode' => $best['mode']];
+    }
+
+    /**
      * The available slot that starts exactly at $start, or null.
      *
      * @param  int|null  $duration  keep this length instead of the service's current one (reschedules)

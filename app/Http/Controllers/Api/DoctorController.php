@@ -12,13 +12,14 @@ use App\Policies\DoctorProfilePolicy;
 use App\Services\Doctors\ChangeDoctor;
 use App\Services\Doctors\GenerateSlots;
 use App\Support\Audit;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 class DoctorController
 {
-    public function index(Request $r)
+    public function index(Request $r, GenerateSlots $slots)
     {
         $admin = $r->routeIs('admin.doctors');
         $q = DoctorProfile::with(['languages', 'specializations', 'room', 'services', 'user']);
@@ -26,7 +27,7 @@ class DoctorController
         if (! $admin) {
             $q->visible();
         }
-        $r->validate(['q' => 'nullable|string|max:120', 'specialization' => 'nullable|string|max:140', 'language' => 'nullable|string|max:140', 'account_status' => 'nullable|in:active,suspended,inactive', 'verification_status' => 'nullable|in:draft,pending_review,verified,rejected,revoked', 'published' => 'sometimes|boolean', 'per_page' => 'integer|min:1|max:100', 'mode' => 'in:online,in_clinic', 'page' => 'integer|min:1']);
+        $r->validate(['q' => 'nullable|string|max:120', 'specialization' => 'nullable|string|max:140', 'language' => 'nullable|string|max:140', 'account_status' => 'nullable|in:active,suspended,inactive', 'verification_status' => 'nullable|in:draft,pending_review,verified,rejected,revoked', 'published' => 'sometimes|boolean', 'per_page' => 'integer|min:1|max:100', 'mode' => 'in:online,in_clinic', 'page' => 'integer|min:1', 'date' => 'nullable|date_format:Y-m-d|required_with:time', 'time' => 'nullable|in:morning,afternoon,evening']);
         if ($term = $r->query('q')) {
             $q->where(fn ($q) => $q->where('legal_name', 'like', '%'.$term.'%')->orWhereHas('specializations', fn ($s) => $s->where('name', 'like', '%'.$term.'%')));
         }
@@ -49,7 +50,27 @@ class DoctorController
                 $r->boolean('published') ? $q->whereNotNull('published_at') : $q->whereNull('published_at');
             }
         }
+        // Public ?date=&time=: only doctors with a free slot then. Slots are computed, not stored, so the
+        // candidates (already narrowed by the filters above and by working hours) are checked one by one.
+        $free = [];
+        if (! $admin && ($date = $r->query('date'))) {
+            $weekday = CarbonImmutable::parse($date, config('uhc.business_timezone'))->isoWeekday();
+            $q->where(fn ($q) => $q->whereHas('weekly', fn ($w) => $w->where('weekday', $weekday))
+                ->orWhereHas('exceptions', fn ($e) => $e->where('local_date', $date)));
+            foreach ((clone $q)->get() as $d) {
+                if ($slot = $slots->firstOn($d, $date, $mode, $r->query('time'))) {
+                    $free[$d->id] = $slot;
+                }
+            }
+            $q->whereKey(array_keys($free));
+        }
         $p = $q->orderBy('display_order')->orderBy('legal_name')->orderBy('id')->paginate($r->integer('per_page', 12));
+
+        foreach ($p->items() as $d) {
+            if (isset($free[$d->id])) {
+                $d->setAttribute('matched_slot', $free[$d->id]);
+            }
+        }
 
         return response()->json(['data' => ($admin ? AdminDoctorSummaryResource::class : PublicDoctorResource::class)::collection($p->items()), 'meta' => ['page' => $p->currentPage(), 'per_page' => $p->perPage(), 'total' => $p->total()]])->header('Cache-Control', 'no-store');
     }
